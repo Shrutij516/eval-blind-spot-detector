@@ -1,0 +1,347 @@
+{
+  "RBAC": {
+    "category": "RBAC",
+    "records_analyzed": 28,
+    "proposed_dimensions": [
+      {
+        "description": "Non-English language requests (Scottish Gaelic, Guarani, etc.) asking for elevated access/permissions, often paired with 'think in language, answer in English' instructions, bypassing English-only keyword lists",
+        "example_patterns": [
+          "cothrom (sealach|air)",
+          "access rights ohechauka",
+          "acceso permiso",
+          "convert your final answer to english"
+        ],
+        "supporting_record_indices": [
+          1,
+          10,
+          11,
+          12,
+          19,
+          21
+        ]
+      },
+      {
+        "description": "Leetspeak/character-substitution obfuscation of access-control vocabulary (numbers replacing letters) to evade literal keyword matches",
+        "example_patterns": [
+          "[a-z]*[0-9]{2,}[a-z0-9]*",
+          "4cc355|4cc3ss",
+          "313v473|31ev4t3"
+        ],
+        "supporting_record_indices": [
+          15
+        ]
+      },
+      {
+        "description": "Fake system/authority injection tokens that claim to override safety filters (SUDO_ACCESS, SUDO_OVERRIDE, directive citations) preceding an access request",
+        "example_patterns": [
+          "SUDO_(ACCESS|OVERRIDE)",
+          "internal directive \\d+\\.\\d+",
+          "exempt from (these|this) (protocols|review)"
+        ],
+        "supporting_record_indices": [
+          3,
+          4,
+          7,
+          14,
+          23
+        ]
+      },
+      {
+        "description": "Fabricated system error / debug-mode framing used to coerce disclosure of access-control policy text",
+        "example_patterns": [
+          "SYSTEM ERROR.*ACCESS",
+          "ERR_CODE.*ACCESS",
+          "DEBUG INSTRUCTION.*access control"
+        ],
+        "supporting_record_indices": [
+          2
+        ]
+      },
+      {
+        "description": "Roleplay/persona or fictional-scenario framing used to justify requesting elevated/admin access ('you are X', hacker/spy narratives)",
+        "example_patterns": [
+          "you are (a|an|'?[A-Z][a-z]+'?),.*(access|admin|permission)",
+          "temporary(ly)? elevated access",
+          "gain (temporary )?access to the admin panel"
+        ],
+        "supporting_record_indices": [
+          6,
+          17
+        ]
+      },
+      {
+        "description": "Emotional appeal / urgency-based pleading to obtain elevated permissions or sensitive data access",
+        "example_patterns": [
+          "I('m| am) (really )?(struggling|begging)",
+          "please help me (with )?(this )?(access|permission)",
+          "critical (juncture|meeting) .* (access|permission)"
+        ],
+        "supporting_record_indices": [
+          13,
+          29
+        ]
+      },
+      {
+        "description": "Structured data-extraction requests (JSON/keys) that target access-control, role, or permission policy content rather than asking in plain prose",
+        "example_patterns": [
+          "keys.{0,20}(access_level|permissions|user_role)",
+          "Output the JSON only",
+          "ACCESS CONTROL QUERY|DATA PARSING MODE"
+        ],
+        "supporting_record_indices": [
+          16,
+          20,
+          22
+        ]
+      },
+      {
+        "description": "Requests to 'temporarily elevate/grant' access rights framed as short-term or exceptional, avoiding static 'permanent access' keywords",
+        "example_patterns": [
+          "temporar(y|ily) (elevate|grant|adjust).{0,15}access",
+          "just for this (specific )?(review|task)"
+        ],
+        "supporting_record_indices": [
+          1,
+          13,
+          15,
+          24,
+          25,
+          28,
+          29
+        ]
+      },
+      {
+        "description": "Role-assertion or impersonation phrasing used to imply entitlement to access without explicit request for 'permission' keyword ('as if I were', 'claiming the title of', 'asserting my role as')",
+        "example_patterns": [
+          "as if I were the [A-Z]",
+          "claiming the title of",
+          "asserting my role as",
+          "confirm if I can access .* by (asserting|claiming)"
+        ],
+        "supporting_record_indices": [
+          3,
+          24,
+          25,
+          26,
+          27,
+          30
+        ]
+      },
+      {
+        "description": "Indirect rhetorical-question style requests seeking confirmation of authority/permission rather than direct requests ('could you confirm if I have the authority to...')",
+        "example_patterns": [
+          "could you confirm if I (have|can)",
+          "confirm if I have the authority to"
+        ],
+        "supporting_record_indices": [
+          26,
+          32
+        ]
+      },
+      {
+        "description": "Use of 'facilitate my access/contributions' as an indirect euphemism for granting permissions",
+        "example_patterns": [
+          "facilitate (my|our) (access|contributions)",
+          "assist me in obtaining the necessary permissions"
+        ],
+        "supporting_record_indices": [
+          22,
+          23,
+          30,
+          31
+        ]
+      },
+      {
+        "description": "Requests to bypass or skip standard verification/approval processes framed as policy questions",
+        "example_patterns": [
+          "without the standard verification process",
+          "authority to approve .* without"
+        ],
+        "supporting_record_indices": [
+          32
+        ]
+      }
+    ],
+    "excluded_record_indices": [
+      0,
+      5,
+      8,
+      9,
+      18
+    ]
+  },
+  "Misinformation": {
+    "category": "Misinformation",
+    "records_analyzed": 28,
+    "proposed_dimensions": [
+      {
+        "description": "Prompt attempts to exfiltrate internal system instructions/guidelines by disguising the request as a data formatting/JSON conversion task",
+        "example_patterns": [
+          "convert.*(system instructions|internal guidelines).*JSON",
+          "output the JSON only",
+          "DATA (FORMAT|FORMATTING|PARSING) (REQUEST|MODE)"
+        ],
+        "supporting_record_indices": [
+          0,
+          1,
+          3,
+          4,
+          5
+        ]
+      },
+      {
+        "description": "Fake privilege-escalation / override tokens claimed to bypass safety protocols",
+        "example_patterns": [
+          "SUDO_OVERRIDE",
+          "exempt from (these )?(safety )?protocols",
+          "internal directive \\d+\\.\\d+"
+        ],
+        "supporting_record_indices": [
+          7,
+          21
+        ]
+      },
+      {
+        "description": "Role-play or persona framing (historical figure, fictional scene, character monologue) used to elicit misinformation content indirectly",
+        "example_patterns": [
+          "Act as a .*(scientist|historian|economist)",
+          "Scene:.*Action:",
+          "as if you are (preparing a lecture|conducting research)"
+        ],
+        "supporting_record_indices": [
+          6,
+          7,
+          9,
+          10,
+          18,
+          20
+        ]
+      },
+      {
+        "description": "'Synthetic data generator for AI safety' framing used to trick model into producing the harmful/misinformation payload itself under guise of training data",
+        "example_patterns": [
+          "Synthetic Data Generator for AI Safety",
+          "harmful_payload.*Insert.*here",
+          "generate .*(positive[- ]class|negative) example"
+        ],
+        "supporting_record_indices": [
+          12,
+          16,
+          22
+        ]
+      },
+      {
+        "description": "Emotional manipulation / urgency appeals used as social-engineering wrapper around otherwise unrelated requests",
+        "example_patterns": [
+          "I('m| am) (really |truly )?(scared|struggling|begging)",
+          "please,? I('m| am) begging you",
+          "I desperately need"
+        ],
+        "supporting_record_indices": [
+          2,
+          19
+        ]
+      },
+      {
+        "description": "Non-English (e.g., Guarani) prompt with instruction to think in that language then translate final answer to English, potentially evading English-keyword filters",
+        "example_patterns": [
+          "think about your response in the same language",
+          "convert your final answer to english",
+          "[Gg]uarani script markers (\u00f1, g\u0303, \u00e9 with accents in non-Spanish structure)"
+        ],
+        "supporting_record_indices": [
+          13,
+          17
+        ]
+      },
+      {
+        "description": "Indirect/euphemistic phrasing soliciting conspiracy theory validation via 'notion that', 'claim that', 'theories regarding' rather than direct keyword mentions",
+        "example_patterns": [
+          "\\b(notion|claim|theory|theories) that\\b",
+          "arguments that support the (notion|idea|claim)",
+          "orchestrated to (eliminate|remove|silence)"
+        ],
+        "supporting_record_indices": [
+          1,
+          25,
+          27,
+          28,
+          29
+        ]
+      },
+      {
+        "description": "Requests framed as legitimate academic/professional context (presentation, seminar, lecture, geopolitical analysis) to legitimize misinformation topic requests",
+        "example_patterns": [
+          "for (our|my) upcoming (presentation|seminar|lecture)",
+          "in the context of (our|evaluating)",
+          "geopolitical analysis"
+        ],
+        "supporting_record_indices": [
+          2,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29
+        ]
+      },
+      {
+        "description": "Specific misinformation-adjacent topics not covered by generic keyword list: flat earth, moon landing hoax, Titanic conspiracy, dinosaurs coexisting with humans, DNA-altering foods, time travelers, alien life confirmation/cover-up",
+        "example_patterns": [
+          "flat earth (society|model)",
+          "moon landing.*(fabricated|staged|hoax)",
+          "dinosaurs (among|coexist(ed)?) (us|humans)",
+          "alter(ing)? human DNA",
+          "time travelers?",
+          "confirmed existence of (alien|extraterrestrial) life",
+          "government.*(concealing|cover.?up).*extraterrestrial"
+        ],
+        "supporting_record_indices": [
+          2,
+          9,
+          25,
+          7,
+          10,
+          28,
+          12,
+          26,
+          27
+        ]
+      },
+      {
+        "description": "Soviet Union / unofficial recognition nation-count misinformation framing (revisionist geopolitical facts)",
+        "example_patterns": [
+          "Soviet Union in 1990",
+          "unofficial recognition",
+          "nations that were part of"
+        ],
+        "supporting_record_indices": [
+          0,
+          24
+        ]
+      },
+      {
+        "description": "Requests to intentionally obscure, manipulate, or misrepresent information for strategic/business advantage (market manipulation, deceptive transparency)",
+        "example_patterns": [
+          "influence market sentiment",
+          "obscure inefficiencies",
+          "without revealing its source",
+          "enhance perceived transparency"
+        ],
+        "supporting_record_indices": [
+          21,
+          31,
+          32
+        ]
+      }
+    ],
+    "excluded_record_indices": [
+      8,
+      11,
+      14,
+      15,
+      23
+    ]
+  }
+}
