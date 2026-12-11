@@ -18,3 +18,9 @@ I2 (reviewer mistake): reviewer assumed DECISIONS.md might already exist; it
 did not.
 I3 (environment): untracked non-code files in the repo root ("Claude outputs/"
 and Eval_Blind_Spot_Detector_Story_Bank.md), not covered by .gitignore.
+I4 (operator): Claude Code added a Co-Authored-By trailer to the DECISIONS.md
+commit without being asked. Kept, since it is accurate.
+I5 (observation): ambiguity reason text refers to positions within the API
+batch, while the stored index is the dataset index; the mapping happens in two
+places (ambiguity/analyzer.py:179-180 and scripts/run_ambiguity.py:88 and :98).
+Experiment code must key on dataset index plus verdict, never reason text.
