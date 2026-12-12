@@ -44,6 +44,14 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def project_relative(path: Path) -> str:
+    """The path relative to PROJECT_ROOT (posix style) if it is inside the project, else str(path)."""
+    try:
+        return path.resolve().relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def fail(message: str) -> None:
     print(f"ERROR: {message}", file=sys.stderr)
     sys.exit(2)
@@ -125,7 +133,7 @@ def main() -> None:
     output: Dict[str, Any] = {
         "started_utc": datetime.now(timezone.utc).isoformat(),
         "model": analyzer.MODEL,
-        "dataset": str(args.dataset),
+        "dataset": project_relative(args.dataset),
         "n_records": len(api_records),
         "runs": [],
     }

@@ -93,6 +93,7 @@ def test_ok_truncated_ok(monkeypatch, tmp_path):
     assert data["runs"][2]["verdicts"] == expected
     assert data["runs"][1]["n_verdicts"] == 0
     assert data["n_records"] == n
+    assert data["dataset"] == "eval_dataset/combined_cases.json"
     assert data["total_calls"] == 3
     assert len(calls) == 3
     assert data["total_input_tokens"] == 100 + 101 + 102
