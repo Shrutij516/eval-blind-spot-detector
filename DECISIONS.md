@@ -77,6 +77,24 @@ in the report: the 16 records come from one batch call so the Wilson intervals
 treat non-independent records as independent; pilot vs runs.json differ in
 per-record ambiguity (pooling not established); cost figures are unverified
 against current pricing.
+D14 (Dec 12 2026): second correction of the ambiguity section of REPORT.md
+(existing file; same exception as D4). Three edits: (1) the sentence "In this
+batch, the model never sided with the ruleset over the ground truth." is
+qualified; (2) the Finding paragraph says the 8 of 16 is the checked-in run and
+points to the stability subsection; (3) a new "Stability" subsection is added
+before the closing "---" of section 4. Reason: the stability experiment
+(evidence/ambiguity_stability/) shows the 8 of 16 is one draw from a varying
+count, and the model sided with the ruleset in 2 of 135 committed verdicts.
+Every number in the new text must match analysis.txt or the raw JSON.
+D15 (Dec 12 2026): extends D14. REPORT.md edits: (1) the truncation bullet in
+the Stability subsection is reworded because it was accurate for only one of
+the two truncated calls; (2) a sentence about the unsaved Dec 11 probe call is
+added to the intro of that subsection; (3) in "Observations & Limitations,
+section 3 (LLM-backed modules are not deterministic run-to-run)" the phrase
+"different (but qualitatively similar)" is replaced because the measured count
+of ambiguous records ranged from 1 to 9, and a short paragraph is appended on
+truncation that returns partial text (no error, no verdicts). Not changed: the
+request id in I6 (not a credential).
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -158,3 +176,6 @@ hid user site-packages and broke the import; rerun without it, nothing written.
 I27 (found issue): analyze_ambiguity_stability.py still prints the unmatched
 "9 vs 3" lines (sections 4, 5, 8) beside the matched comparison (section 9).
 Only section (9) is the fair reading and is the one the report must cite.
+I28 (reviewer): the truncation bullet in the step 19 text was written as if both
+truncated calls behaved like runs.json run 4; run 0's call returned no text and
+triggered bisection. Caught by Claude Code's step 19 report.
