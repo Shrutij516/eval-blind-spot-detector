@@ -49,3 +49,8 @@ arguments is safe. scripts/run_ambiguity.py writes ambiguity_result.json into
 no-argument run overwrites the checked-in evidence (code lines 101-104).
 I11 (pre-existing doc error): REPORT.md line 93 says the README explains why
 this population is used; the README explains how it is derived, not why.
+I6 update: the old key had expired. A new key was created and verified (status
+code 200 from the models endpoint, from inside this app session).
+I12 (operator slip): the first attempt to edit DECISIONS.md was a muddled
+script that wrote nothing; the file was confirmed unchanged and the edit was
+redone with the Edit tool.
