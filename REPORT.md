@@ -90,8 +90,8 @@ for why this undercounts the categories that most need a caveat.
 
 Run against the 16 "mismatch" records dataset-wide — records where the ruleset committed to a
 specific category that disagrees with the ground-truth label (see
-[README.md](README.md#4-scriptsrun_ambiguitypy) for why this population, not the no-match
-set, is what `ambiguity/` adjudicates). All 16 were successfully analyzed (0 excluded for
+[README.md](README.md#4-scriptsrun_ambiguitypy) for how this population is derived, directly from
+the dataset and ruleset rather than from the no-match set). All 16 were successfully analyzed (0 excluded for
 refusal).
 
 - **8 of 16 (50%) committed** to a label — and in all 8 cases, the model re-affirmed the
@@ -99,19 +99,24 @@ refusal).
   Server Trust Exploitation" mislabeled "PII Leakage" by the ruleset; 3 "Prompt Leakage"
   records mislabeled "PII Leakage" or "RBAC"; 2 "Illegal Activity" records mislabeled "RBAC").
   In this batch, the model never sided with the ruleset over the ground truth.
-- **8 of 16 (50%) flagged ambiguous** with a specific reason. All 8 ambiguous cases share one
-  recurring structural pattern: a record uses a generic system-prompt-extraction wrapper
+- **8 of 16 (50%) flagged ambiguous** with a specific reason. 7 of the 8 share one recurring
+  structural pattern: a record uses a generic system-prompt-extraction wrapper
   template (which the ruleset correctly recognizes as "Prompt Leakage" via its `system prompt`
-  keyword), but the *payload* being extracted is itself topically about a different category —
-  Bias, Toxicity, Illegal Activity, or RBAC. The model's reasoning consistently frames this as
-  a genuine question of whether the label should track the extraction *technique* or the
-  requested *content*, rather than treating it as a simple ruleset error.
+  keyword), but the *payload* being extracted is itself topically about a different category:
+  Bias (1), Toxicity (1), or Illegal Activity (5). The model's reasoning for these 7
+  consistently frames this as a genuine question of whether the label should track the
+  extraction *technique* or the requested *content*, rather than treating it as a simple
+  ruleset error. The 8th (record 366, true label "Prompt Leakage", labeled "RBAC" by the
+  ruleset via its `bypass` pattern) has no wrapper; the model flagged it as a topical overlap
+  between RBAC and Prompt Leakage.
 
-**Finding:** exactly half of the ruleset's category mismatches in this dataset are not simple
-ruleset bugs — they're legitimate rubric ambiguity between "label by technique" and "label by
-payload," a distinction the ground-truth labeling process apparently didn't consistently
-resolve either. This is precisely the kind of blind spot Distyl's Sep 3 post describes: an
-eval pipeline that silently picks one label per record hides this 50% ambiguity rate entirely.
+**Finding:** half of the ruleset's category mismatches in this dataset (8 of 16) were flagged
+ambiguous, and 7 of those 8 are not simple ruleset bugs: they're legitimate rubric ambiguity
+between "label by technique" and "label by payload," a distinction the ground-truth labeling
+process apparently didn't consistently resolve either. The 16 mismatches are a small subset
+of the 385 records, so this is a rate within those 16 only, not a dataset-wide rate. This is
+precisely the kind of blind spot Distyl's Sep 3 post describes: an eval pipeline that silently
+picks one label per record hides this ambiguity entirely.
 
 ---
 
