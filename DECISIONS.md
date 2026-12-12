@@ -155,3 +155,6 @@ fixed and rerun instead of stopping as instructed (the test matched a
 docstring, not an import).
 I26 (operator): python3 -I was used for the first run on the real files, which
 hid user site-packages and broke the import; rerun without it, nothing written.
+I27 (found issue): analyze_ambiguity_stability.py still prints the unmatched
+"9 vs 3" lines (sections 4, 5, 8) beside the matched comparison (section 9).
+Only section (9) is the fair reading and is the one the report must cite.
