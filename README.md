@@ -45,7 +45,7 @@ Run `scripts/run_coverage.py` first — `run_density.py` and `run_confidence.py`
 its `coverage_result.json` output. `scripts/run_ambiguity.py` only depends on the dataset and
 ruleset directly, so it can run any time after (or independently of) coverage. All scripts
 accept CLI flags (via `argparse`) instead of hardcoded paths; every flag has a default that
-reproduces the checked-in evidence files, so running any script with no arguments is safe.
+points at the same inputs and outputs as the checked-in evidence files (the two LLM-backed scripts may not reproduce identical results, see REPORT.md section 3), so running a script with no arguments rewrites those files (and `run_density.py` and `run_ambiguity.py` also make paid API calls). Pass `--evidence-dir` to write somewhere else.
 
 ### 1. `scripts/run_coverage.py`
 
@@ -110,6 +110,49 @@ so it takes those two flags instead of `--coverage-result`.
 python3 scripts/run_ambiguity.py --dataset eval_dataset/combined_cases.json --ruleset ruleset.classify --evidence-dir evidence
 ```
 
+### 5. `scripts/run_ambiguity_stability.py` and `scripts/analyze_ambiguity_stability.py`
+
+The ambiguity verdicts are not stable from call to call (see REPORT.md, section 4,
+"Stability of the ambiguity verdicts"). These two scripts measure that.
+
+`run_ambiguity_stability.py` repeats the production ambiguity call on the mismatch
+records of the dataset (16 with the default dataset and ruleset) and saves every run,
+with token counts and timings, to a JSON file. It makes paid API calls. Safeguards: the
+output folder must be named `ambiguity_stability`, so it cannot overwrite
+`evidence/ambiguity_result.json`; `--runs` is limited to 1 to 20; `--max-calls` (1 to 40)
+stops the job before a call past the cap; and an existing output file is never
+overwritten.
+
+```bash
+python3 scripts/run_ambiguity_stability.py --evidence-dir evidence/ambiguity_stability --runs 3 --max-calls 8 --output-name my_runs.json
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--dataset` | `eval_dataset/combined_cases.json` | Path to the labeled dataset JSON |
+| `--ruleset` | `ruleset.classify` | Importable module exposing `classify` and `RULESET` |
+| `--evidence-dir` | none (required) | Output folder; must be named `ambiguity_stability` |
+| `--output-name` | `runs.json` | Output file name inside `--evidence-dir` |
+| `--runs` | `3` | Number of sequential runs (1 to 20) |
+| `--max-calls` | `8` | Cap on real API calls across all runs (1 to 40) |
+
+`analyze_ambiguity_stability.py` is offline and makes no API call. It reads the files
+named `pilot.json` and `runs.json` in its `--evidence-dir` (these names are fixed in the
+script, so a run saved under another name is not picked up), counts per-record verdict
+flips, compares a 3-run majority vote with single runs, and prints cost and latency.
+
+```bash
+python3 scripts/analyze_ambiguity_stability.py --evidence-dir evidence/ambiguity_stability
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--evidence-dir` | `evidence/ambiguity_stability` | Folder containing `pilot.json` and `runs.json` |
+
+The checked-in runs are `evidence/ambiguity_stability/pilot.json` and `runs.json`, and
+the analysis output is `analysis.txt`. The reasoning and every incident are in
+`DECISIONS.md`.
+
 ## Tests
 
 ```bash
@@ -122,4 +165,4 @@ Python, Pydantic for all schemas, direct `anthropic` SDK calls for the two LLM-b
 `scipy.stats` for the Wilson interval, `pytest` for tests.
 
 See [REPORT.md](REPORT.md) for findings from a real run against
-[`eval_dataset/combined_cases.json`](eval_dataset/combined_cases.json).
+[`eval_dataset/combined_cases.json`](eval_dataset/combined_cases.json). The ambiguity section also reports a repeat-run stability check.
