@@ -31,6 +31,15 @@ majority is its own key, NO_MAJORITY. Single runs and votes are computed from
 the same pool of calls, using disjoint groups of 3. Only usable runs (finished
 normally, one verdict per analyzed record) enter the analysis. Reason: fair
 comparison on identical calls, and no noise from reason text.
+D8 (Dec 11 2026): the runner is a new file, scripts/run_ambiguity_stability.py.
+It loads load_mismatch_records from scripts/run_ambiguity.py by file path (no
+copied logic), swaps ambiguity.analyzer.client for a thin recording wrapper
+(model, stop_reason, token counts, thinking tokens, elapsed per call; the
+response passes through unchanged, so the original error handling stays
+untouched), refuses to run unless the output folder is named
+ambiguity_stability, refuses to overwrite an existing output file, saves after
+every run, stops at the first unexpected error, and allows at most 20 runs.
+Reason: measure the production path as it is, and protect checked-in evidence.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
