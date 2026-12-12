@@ -5,6 +5,7 @@ report. No API calls: this script never imports anthropic or ambiguity.analyzer.
 Metric definitions come from D7 via ambiguity/stability.py and are not redefined.
 """
 import argparse
+import itertools
 import json
 import random
 import statistics
@@ -80,6 +81,11 @@ def permutation_flips(labeled_usable: List[LabeledRun], n: int, seed: int) -> Li
         rng.shuffle(shuffled)
         counts.append(len(ensemble(shuffled)["flips"]))
     return counts
+
+
+def subset_flip_counts(labeled_usable: List[LabeledRun], k: int) -> List[int]:
+    """D13 matched comparison: baseline flip count for every k-subset of single runs (exact enumeration)."""
+    return [len(baseline_flips(list(subset))) for subset in itertools.combinations(labeled_usable, k)]
 
 
 def call_cost(call: Dict[str, Any], price_in: float, price_out: float) -> float:
@@ -178,6 +184,34 @@ def report(pilot: List[LabeledRun], runs: List[LabeledRun], n_records: int) -> N
         e = ensemble(view)
         print(f"  {name}: baseline {fmt_interval(len(baseline_flips(view)), n_records)}; "
               f"ensemble {fmt_interval(len(e['flips']), n_records)}")
+
+    print("\n== (9) Matched comparison (D13): single-run flips over k runs, k = number of ensemble groups ==")
+    for name, view in views[:2]:
+        e = ensemble(view)
+        k = len(e["groups"])
+        if k == 0:
+            print(f"  {name}: no ensemble groups, nothing to compare")
+            continue
+        counts = subset_flip_counts(view, k)
+        print(f"  {name}: k={k}, {len(counts)} subsets of {len(view)} usable runs: single-run flips "
+              f"min={min(counts)} median={statistics.median(counts)} mean={statistics.mean(counts):.2f} "
+              f"max={max(counts)}; ensemble flips={len(e['flips'])}")
+        at_or_below = sum(1 for c in counts if c <= len(e["flips"]))
+        print(f"    subsets with single-run flips <= ensemble flips: {at_or_below}/{len(counts)}")
+    no_pilot = ensemble(views[1][1])
+    print(f"  without pilot: ensemble flipping records = {no_pilot['flips']}")
+    for name, view in views[:2]:
+        e = ensemble(view)
+        print(f"  {name}: per-group ensemble verdict for records 50, 113, 131:")
+        for members, vote in zip(e["groups"], e["votes"]):
+            print(f"    {members}: " + ", ".join(f"{i}={vote[i]}" for i in (50, 113, 131) if i in vote))
+
+    print("\n== Known limits (D13) ==")
+    print(f"  - The {n_records} records are judged in one batch call per run, so the Wilson intervals treat")
+    print("    non-independent records as independent; they are likely too narrow.")
+    print("  - pilot.json and runs.json differ in per-record ambiguity (see (3) and records 50, 113, 131);")
+    print("    pooling them is not established, so the without-pilot view is reported alongside.")
+    print("  - Cost figures use assumed prices and are not verified against current pricing.")
 
 
 def main(argv: Optional[List[str]] = None) -> None:

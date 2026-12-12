@@ -58,6 +58,23 @@ def test_leftover_runs_are_reported():
     assert ens["leftover"] == ["runs#4"]
 
 
+def test_subset_enumeration_count_and_values():
+    five = analyze.usable(FIXTURE) + [
+        ("runs#4", _run(4, "ok", {1: "A", 2: "B", 3: "X"})),
+        ("runs#5", _run(5, "ok", {1: "A", 2: "B", 3: "X"})),
+    ]
+    counts = analyze.subset_flip_counts(five, 3)
+    assert len(counts) == 10  # C(5, 3)
+    # Record 1 never flips; record 2 always flips unless all three picks agree on it.
+    assert max(counts) == 2
+    assert all(0 <= c <= 2 for c in counts)
+
+
+def test_subset_of_identical_runs_has_no_flips():
+    same = [(f"runs#{i}", _run(i, "ok", {1: "A", 2: "B"})) for i in range(4)]
+    assert analyze.subset_flip_counts(same, 2) == [0] * 6  # C(4, 2)
+
+
 def test_report_runs_end_to_end(tmp_path, capsys):
     pilot = {"n_records": 3, "runs": [_run(0, "ok", {1: "A", 2: "B", 3: "X"})]}
     runs = {"n_records": 3, "runs": [run for _, run in FIXTURE]}
@@ -67,6 +84,8 @@ def test_report_runs_end_to_end(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "pooled: usable=4 unusable=1" in out
     assert "groups=1; leftover runs not used: ['runs#3']" in out
+    assert "Matched comparison (D13)" in out
+    assert "Known limits (D13)" in out
 
 
 def test_script_does_not_import_the_api_client():
