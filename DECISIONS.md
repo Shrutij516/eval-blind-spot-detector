@@ -113,6 +113,12 @@ fixed input file names pilot.json and runs.json are stated; (3) "the same 16
 records" is corrected to "the mismatch records of the dataset (16 with the
 default dataset and ruleset)". The sentence claiming the defaults reproduce the
 checked-in evidence files is hedged for the two LLM-backed scripts.
+D18 (Dec 12 2026): README.md hedge in the no-argument paragraph is reworded
+from "will not reproduce identical verdicts" to "may not reproduce identical
+results" (density proposes dimensions, not verdicts; only ambiguity/ was
+tested). Then README.md is committed. The branch is merged into main
+locally as a fast-forward only (git merge --ff-only); nothing is pushed in this
+step.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -214,3 +220,6 @@ defaults that contradict the code and the prose (default 8).
 I33 (found issue): analyze_ambiguity_stability.py reads only files named
 pilot.json and runs.json from its --evidence-dir (lines 221 to 223); a run
 saved under another name is not analyzed. Documented, not changed.
+I34 (reviewer): the hedge text written in step 24 said "will not reproduce
+identical verdicts", which overclaims for run_density.py and is untested for
+anything but ambiguity/. Caught by Claude Code's step 24 report.
