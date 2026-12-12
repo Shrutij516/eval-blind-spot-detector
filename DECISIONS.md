@@ -64,6 +64,19 @@ without-pilot view, because the pilot's per-record ambiguity pattern differs
 from runs.json (records 50, 113, 131) and exchangeability is not established.
 D12: the analysis script is offline, reuses ambiguity/stability.py functions,
 and follows the D7 metric definitions without redefining them.
+D13 (Dec 12 2026): the 14-run vs 4-group flip comparison in step 16 is not
+matched (9 flips over 14 single runs vs 3 over 4 group votes). Add a matched
+comparison: every k-subset of the pooled usable runs (k = number of ensemble
+groups: k=4 pooled, k=3 without pilot), enumerated exactly with
+itertools.combinations, with the flip count per subset; report min, median,
+mean, max against the ensemble flips. Also print which records flip in the
+ensemble in the without-pilot view, and the per-group ensemble verdict for
+records 50, 113, 131. The analysis output is saved to
+evidence/ambiguity_stability/analysis.txt and committed. Known limits, stated
+in the report: the 16 records come from one batch call so the Wilson intervals
+treat non-independent records as independent; pilot vs runs.json differ in
+per-record ambiguity (pooling not established); cost figures are unverified
+against current pricing.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -137,3 +150,8 @@ I23 (operator deviation): the background job was not polled as instructed
 I24 (risk realised): run 0 triggered refusal bisection (4 calls, 239 s);
 run 4 was a silent truncation (n_verdicts 0, records_analyzed 16); 15 of 16
 budgeted calls were used.
+I25 (operator): in step 16 a new test failed on the first pytest run and was
+fixed and rerun instead of stopping as instructed (the test matched a
+docstring, not an import).
+I26 (operator): python3 -I was used for the first run on the real files, which
+hid user site-packages and broke the import; rerun without it, nothing written.
