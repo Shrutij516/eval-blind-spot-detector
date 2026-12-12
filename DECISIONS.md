@@ -24,3 +24,12 @@ I5 (observation): ambiguity reason text refers to positions within the API
 batch, while the stored index is the dataset index; the mapping happens in two
 places (ambiguity/analyzer.py:179-180 and scripts/run_ambiguity.py:88 and :98).
 Experiment code must key on dataset index plus verdict, never reason text.
+I6 (environment): ANTHROPIC_API_KEY is set in the shell but the API rejected it
+(401 invalid x-api-key, request id req_011Chvjav2DYQ2M1NFyHSA5m). The probe
+made no model call. The key must be replaced by its owner; it is never printed
+or stored in the repo.
+I7 (reviewer gap): the first recon only checked that the key was set, not that
+it was valid. Validate credentials with a cheap check before live calls.
+I8 (pre-existing error): REPORT.md line 102 says all 8 ambiguous cases share
+the extraction-wrapper pattern. Record 366 (ruleset=RBAC) does not, so it is
+7 of 8. Fix pending.
