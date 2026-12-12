@@ -23,6 +23,14 @@ model, stop_reason, usage (including thinking tokens) and elapsed time. Runs
 that hit max_tokens or return no usable verdicts are counted and reported
 separately and excluded from the flip analysis. Start with a pilot of 3 calls
 before any larger run. Reason: the Dec 11 probe (I14).
+D7 (Dec 11 2026): experiment metrics. Verdict key = "AMBIGUOUS" or the
+committed label; reason text is ignored; records are identified by dataset
+index. A record flips if more than one distinct key appears across runs. An
+ensemble is a majority (strictly more than half) of 3 usable runs; no strict
+majority is its own key, NO_MAJORITY. Single runs and votes are computed from
+the same pool of calls, using disjoint groups of 3. Only usable runs (finished
+normally, one verdict per analyzed record) enter the analysis. Reason: fair
+comparison on identical calls, and no noise from reason text.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -69,3 +77,9 @@ ambiguity/analyzer.py _call_claude_api raises at max_tokens only when there is
 no text, so partial text is returned. How _parse_response handles it is being
 checked offline. Raising at max_tokens is NOT a safe fix, because any
 RuntimeError sends the batch into refusal bisection.
+I15 (tool behavior): on a truncated model answer, _parse_response returns no
+verdicts at all (even if complete ones came first), and
+adjudicate_ambiguous_records returns records_analyzed=16 with 0 verdicts and
+no warning. scripts/run_ambiguity.py (lines 96-106) then writes the result
+file unconditionally, so a truncated run at the default folder would replace
+good evidence with an empty result. Verified offline on Dec 11.
