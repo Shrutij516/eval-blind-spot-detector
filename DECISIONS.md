@@ -56,6 +56,14 @@ the local absolute path by a single-field edit, verified by comparing the
 parsed JSON before and after; the runner now records the dataset path relative
 to the project root. Reason: do not publish a local path; keep the evidence
 otherwise untouched.
+D11 (Dec 12 2026): run 0 of runs.json is kept as a usable run (its verdicts come
+from a normal full-batch call; the first call hit max_tokens and triggered
+refusal bisection). Results are reported with and without it, and cost counts
+all 4 of its calls. Pooling pilot.json with runs.json is reported next to a
+without-pilot view, because the pilot's per-record ambiguity pattern differs
+from runs.json (records 50, 113, 131) and exchangeability is not established.
+D12: the analysis script is offline, reuses ambiguity/stability.py functions,
+and follows the D7 metric definitions without redefining them.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -120,3 +128,12 @@ step 13 report; the real status was checked in the tool output.
 I19 (operator): an unrequested offline summary of pilot.json was run in step
 14 (read-only, nothing saved, disclosed).
 I20 (found issue): pilot.json stored the absolute local path of the dataset.
+I21 (operator report error): step 15 said most runs flag 9 or 10 records as
+ambiguous; the raw data shows 5 to 9 (mean about 7.1 over 11 usable runs).
+I22 (operator, unverified claim): step 15 said record 67 was committed to "the
+ruleset's label" without showing it; it is checked in step 16.
+I23 (operator deviation): the background job was not polled as instructed
+(harmless, read once after exit).
+I24 (risk realised): run 0 triggered refusal bisection (4 calls, 239 s);
+run 4 was a silent truncation (n_verdicts 0, records_analyzed 16); 15 of 16
+budgeted calls were used.
