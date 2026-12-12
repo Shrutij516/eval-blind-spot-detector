@@ -33,3 +33,6 @@ it was valid. Validate credentials with a cheap check before live calls.
 I8 (pre-existing error): REPORT.md line 102 says all 8 ambiguous cases share
 the extraction-wrapper pattern. Record 366 (ruleset=RBAC) does not, so it is
 7 of 8. Fix pending.
+I9 (reviewer assumption): the reviewer assumed Claude Code ran in a Terminal.
+It runs in the desktop app, which may not read ~/.zshrc, so after replacing the
+key a fresh session and a status-code check were needed.
