@@ -17,6 +17,12 @@ committed separately. Reason: the report must match
 evidence/ambiguity_result.json and the dataset.
 D5 (Dec 11 2026): every live run of scripts/run_ambiguity.py or new scripts
 must pass --evidence-dir evidence/ambiguity_stability explicitly. Reason: I10.
+D6 (Dec 11 2026): the experiment measures the production path unchanged: no
+change to max_tokens, thinking, temperature or the prompt. Every call records
+model, stop_reason, usage (including thinking tokens) and elapsed time. Runs
+that hit max_tokens or return no usable verdicts are counted and reported
+separately and excluded from the flip analysis. Start with a pilot of 3 calls
+before any larger run. Reason: the Dec 11 probe (I14).
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -54,3 +60,12 @@ code 200 from the models endpoint, from inside this app session).
 I12 (operator slip): the first attempt to edit DECISIONS.md was a muddled
 script that wrote nothing; the file was confirmed unchanged and the edit was
 redone with the Edit tool.
+I13 (reviewer mistake): the I6 update said the old key had expired. That was
+not confirmed. Only the 401 invalid x-api-key and a Console email suggesting
+expiry were observed. Treat the cause as unconfirmed.
+I14 (tool behavior found by probe): on Dec 11 one live call hit max_tokens with
+8044 of 8192 output tokens spent on thinking, about 148 left for the answer.
+ambiguity/analyzer.py _call_claude_api raises at max_tokens only when there is
+no text, so partial text is returned. How _parse_response handles it is being
+checked offline. Raising at max_tokens is NOT a safe fix, because any
+RuntimeError sends the batch into refusal bisection.
