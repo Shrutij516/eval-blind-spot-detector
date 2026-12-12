@@ -104,6 +104,15 @@ scripts/analyze_ambiguity_stability.py, with flag tables taken from each
 script's own --help output. (3) The closing pointer to REPORT.md mentions the
 stability check. Not changed: the two older scripts scripts/bisect_refusal.py
 and scripts/ruleset_dry_run.py stay undocumented (see I30).
+D17 (Dec 12 2026): supersedes the details of D16. README.md is NOT reverted.
+Section 5 is replaced in place (from its "### 5." heading up to the "## Tests"
+heading) with text written by the editor tool to /tmp/readme_sec5.md and read
+from there, because: (1) the flag defaults come from the add_argument lines in
+the code, not from --help (the previous table said "none"); (2) the analyzer's
+fixed input file names pilot.json and runs.json are stated; (3) "the same 16
+records" is corrected to "the mismatch records of the dataset (16 with the
+default dataset and ruleset)". The sentence claiming the defaults reproduce the
+checked-in evidence files is hedged for the two LLM-backed scripts.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -194,3 +203,14 @@ is not rewritten (nothing was pushed; the content is correct).
 I30 (found issue): scripts/bisect_refusal.py and scripts/ruleset_dry_run.py
 are tracked but not documented in README.md. They predate this branch and are
 left as is.
+I31 (reviewer): the step 22 report appeared to show section 5 without
+backticks and code fences, and the reviewer concluded the file was damaged
+without checking. The file was intact (18 fences = 14 in HEAD + 4; all 50
+backticks present). The display problem came from pasting the diff inside a
+code fence that contains its own ``` lines (Claude Code's inference, not
+independently confirmed). Claude Code stopped before logging a false cause.
+I32 (reviewer): the instruction "fill tables from --help ONLY" produced "none"
+defaults that contradict the code and the prose (default 8).
+I33 (found issue): analyze_ambiguity_stability.py reads only files named
+pilot.json and runs.json from its --evidence-dir (lines 221 to 223); a run
+saved under another name is not analyzed. Documented, not changed.
