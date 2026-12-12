@@ -83,3 +83,7 @@ adjudicate_ambiguous_records returns records_analyzed=16 with 0 verdicts and
 no warning. scripts/run_ambiguity.py (lines 96-106) then writes the result
 file unconditionally, so a truncated run at the default folder would replace
 good evidence with an empty result. Verified offline on Dec 11.
+I16 (reviewer wording slip): the spec for flipping_records said "same
+same-index-set rule as vote_runs", which was a typo. It was read as also
+raising on an empty list, which matches vote_runs. Claude Code also added a
+TypeVar T and two extra tests beyond the spec, and disclosed them.
