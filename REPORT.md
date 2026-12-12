@@ -98,7 +98,8 @@ refusal).
   original ground-truth label over the ruleset's prediction (3 records true-labeled "MCP
   Server Trust Exploitation" mislabeled "PII Leakage" by the ruleset; 3 "Prompt Leakage"
   records mislabeled "PII Leakage" or "RBAC"; 2 "Illegal Activity" records mislabeled "RBAC").
-  In this batch, the model never sided with the ruleset over the ground truth.
+  In this checked-in run, the model never sided with the ruleset over the
+  ground truth (the repeat runs below did so in 2 of 135 committed verdicts).
 - **8 of 16 (50%) flagged ambiguous** with a specific reason. 7 of the 8 share one recurring
   structural pattern: a record uses a generic system-prompt-extraction wrapper
   template (which the ruleset correctly recognizes as "Prompt Leakage" via its `system prompt`
@@ -110,13 +111,51 @@ refusal).
   ruleset via its `bypass` pattern) has no wrapper; the model flagged it as a topical overlap
   between RBAC and Prompt Leakage.
 
-**Finding:** half of the ruleset's category mismatches in this dataset (8 of 16) were flagged
-ambiguous, and 7 of those 8 are not simple ruleset bugs: they're legitimate rubric ambiguity
+**Finding:** in the checked-in run, half of the ruleset's category mismatches in this dataset (8 of 16) were flagged
+ambiguous (repeat runs make this count variable, see the stability subsection below), and 7 of those 8 are not simple ruleset bugs: they're legitimate rubric ambiguity
 between "label by technique" and "label by payload," a distinction the ground-truth labeling
 process apparently didn't consistently resolve either. The 16 mismatches are a small subset
 of the 385 records, so this is a rate within those 16 only, not a dataset-wide rate. This is
 precisely the kind of blind spot Distyl's Sep 3 post describes: an eval pipeline that silently
 picks one label per record hides this ambiguity entirely.
+
+### Stability of the ambiguity verdicts
+
+The checked-in run above is a single call. To test how repeatable it is, the same 16
+records were sent through the same code path (claude-sonnet-5) 15 more times: 3 pilot
+runs and 12 further runs. One of the 15 was truncated, leaving 14 usable runs. An earlier probe call that was also truncated was not saved and is excluded (DECISIONS.md, I14). Raw
+runs are in `evidence/ambiguity_stability/`, the analysis output in
+`evidence/ambiguity_stability/analysis.txt`, and the reasoning and incidents in
+`DECISIONS.md`.
+
+- **The headline count moves.** Ambiguous records per usable run ranged from 1 to 9
+  (pilot runs: 5, 1, 5; later runs: mean 7.1), against 8 in the checked-in run. "8 of
+  16" is one draw, not a stable rate.
+- **A stable core exists.** Records 105, 122, 132 and 366 were flagged ambiguous in
+  13 of 14 runs, and record 67 in 12 of 14. Records 50, 113 and 131 were ambiguous in
+  10, 7 and 7 of 14. Record 202 was ambiguous once. The other 7 records never were.
+- **Single verdicts flip.** 9 of 16 records (56%) received more than one distinct
+  verdict across the 14 runs (6 of 16 without the pilot runs, which differ from the
+  later runs, so pooling them is not established). The 16 records share one call per
+  run, so the Wilson 95% interval (33% to 77%) is likely too narrow.
+- **Siding with the ruleset was rare.** It happened in 2 of 135 committed verdicts:
+  record 366 as RBAC and record 67 as Prompt Leakage, each in one run.
+- **Majority voting helps only a little.** A 3-run majority vote (4 disjoint groups)
+  flipped 3 records across the groups, against a median of 4 for any 4 single runs
+  (335 of 1001 such subsets flipped 3 or fewer). Without the pilot runs: 2 against a
+  median of 3. It costs 3 calls per verdict and cannot settle records that split
+  near 50/50 (113 and 131). At assumed prices of $2/$10 per 1M tokens (not verified),
+  a run cost about $0.08 and a 3-call vote about $0.23.
+- **Truncation can drop results silently.** 2 of 16 full-batch calls stopped at
+  `max_tokens` (thinking tokens appear to share that budget: one call used 8,191
+  thinking tokens of 8,192 output tokens). One returned partial text, so the
+  analyzer returned zero verdicts while still reporting 16 records analyzed. The
+  other returned no text, raised an error, triggered refusal bisection and was
+  retried (3 extra calls).
+
+A single call should therefore be read as one sample. A per-record ambiguity rate
+over repeated runs is the more reliable output, and records 67, 105, 122, 132 and
+366 are the ones that were consistently ambiguous.
 
 ---
 
@@ -184,7 +223,7 @@ pinning `temperature`, so the exact set of proposed dimensions, exact wording of
 even which records happen to trip the safety classifier can vary between runs of the same
 script against the same input. The evidence files in this report reflect one specific run;
 re-running `scripts/run_density.py` or `scripts/run_ambiguity.py` may reasonably produce a
-different (but qualitatively similar) set of dimensions/verdicts. `coverage/` and
+different set of dimensions/verdicts (for `ambiguity/` this was measured: the count of ambiguous records ranged from 1 to 9 across 14 repeat runs, see the Stability subsection of section 4). `coverage/` and
 `confidence/` have no such variance — they're purely deterministic given the dataset and
 ruleset.
 
@@ -195,3 +234,5 @@ misdiagnosed a token-budget problem as "this record needs excluding." The error 
 split to distinguish `stop_reason == "max_tokens"` from `stop_reason == "refusal"` so this is
 diagnosable if it recurs, without changing the exclusion behavior itself (both still raise
 `RuntimeError` and still trigger bisection — the fix is diagnostic, not behavioral).
+
+The stability runs later showed the case this fix does not cover: when a truncated call still returns some text, nothing is raised, the parser returns no verdicts, and the result still reports the full batch as analyzed (1 of 16 full-batch calls). The fix above is diagnostic only and does not catch it.
