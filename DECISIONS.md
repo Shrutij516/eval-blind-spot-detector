@@ -95,6 +95,15 @@ section 3 (LLM-backed modules are not deterministic run-to-run)" the phrase
 of ambiguous records ranged from 1 to 9, and a short paragraph is appended on
 truncation that returns partial text (no error, no verdicts). Not changed: the
 request id in I6 (not a credential).
+D16 (Dec 12 2026): README.md edits (existing file; same exception as D4/D14).
+(1) The sentence claiming that running any script with no arguments is safe is
+corrected (resolves I10: the defaults rewrite the checked-in evidence, and
+run_density.py and run_ambiguity.py make paid API calls). (2) A new section 5
+documents scripts/run_ambiguity_stability.py and
+scripts/analyze_ambiguity_stability.py, with flag tables taken from each
+script's own --help output. (3) The closing pointer to REPORT.md mentions the
+stability check. Not changed: the two older scripts scripts/bisect_refusal.py
+and scripts/ruleset_dry_run.py stay undocumented (see I30).
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -182,3 +191,6 @@ triggered bisection. Caught by Claude Code's step 19 report.
 I29 (operator): the commit "Log D15, I28" (4d530ea) also contained D14, which
 was left uncommitted in step 19; its message names only D15 and I28. History
 is not rewritten (nothing was pushed; the content is correct).
+I30 (found issue): scripts/bisect_refusal.py and scripts/ruleset_dry_run.py
+are tracked but not documented in README.md. They predate this branch and are
+left as is.
