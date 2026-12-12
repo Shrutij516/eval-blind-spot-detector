@@ -40,6 +40,14 @@ untouched), refuses to run unless the output folder is named
 ambiguity_stability, refuses to overwrite an existing output file, saves after
 every run, stops at the first unexpected error, and allows at most 20 runs.
 Reason: measure the production path as it is, and protect checked-in evidence.
+D9 (Dec 11 2026): the runner gets --max-calls (default 8, allowed 1 to 40): a
+counter across all runs; before the real create is called, if the counter has
+reached the cap, raise CallBudgetExceeded (a plain Exception subclass, NOT a
+RuntimeError, so the analyzer's refusal bisection cannot swallow it). The runner
+also records and prints total calls and token totals. The folder guard stays
+name-only (the output folder must be named ambiguity_stability) so tests can
+use a temp folder. Reason: a max_tokens answer with no text raises
+RuntimeError, which starts refusal bisection and could multiply paid calls.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -96,3 +104,6 @@ I16 (reviewer wording slip): the spec for flipping_records said "same
 same-index-set rule as vote_runs", which was a typo. It was read as also
 raising on an empty list, which matches vote_runs. Claude Code also added a
 TypeVar T and two extra tests beyond the spec, and disclosed them.
+I17 (operator slip): the first guard checks used a loop over argument strings;
+zsh passed each as one argument, so argparse rejected them before the guards
+ran. That output was discarded and the commands were rerun literally.
