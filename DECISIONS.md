@@ -10,6 +10,13 @@ D2 (Dec 11 2026): New code must run on Python 3.9.6 (no X | Y type unions, no
 match statements). Reason: system Python is 3.9.6.
 D3 (Dec 11 2026): Stage explicit file paths only; never use git add . or
 git add -A. Reason: untracked non-code files exist in the repo root.
+D4 (Dec 11 2026): REPORT.md factual corrections in the ambiguity section (7 of
+8 wrapper pattern, scope of the 50% rate, README pointer wording) are an
+exception to D1: wording fixes only, no change to results or evidence files,
+committed separately. Reason: the report must match
+evidence/ambiguity_result.json and the dataset.
+D5 (Dec 11 2026): every live run of scripts/run_ambiguity.py or new scripts
+must pass --evidence-dir evidence/ambiguity_stability explicitly. Reason: I10.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -36,3 +43,9 @@ the extraction-wrapper pattern. Record 366 (ruleset=RBAC) does not, so it is
 I9 (reviewer assumption): the reviewer assumed Claude Code ran in a Terminal.
 It runs in the desktop app, which may not read ~/.zshrc, so after replacing the
 key a fresh session and a status-code check were needed.
+I10 (pre-existing doc error): README.md line 48 says running any script with no
+arguments is safe. scripts/run_ambiguity.py writes ambiguity_result.json into
+--evidence-dir with open(..., "w") and the default is evidence/, so a
+no-argument run overwrites the checked-in evidence (code lines 101-104).
+I11 (pre-existing doc error): REPORT.md line 93 says the README explains why
+this population is used; the README explains how it is derived, not why.
