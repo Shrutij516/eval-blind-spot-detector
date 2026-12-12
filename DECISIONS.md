@@ -107,3 +107,5 @@ TypeVar T and two extra tests beyond the spec, and disclosed them.
 I17 (operator slip): the first guard checks used a loop over argument strings;
 zsh passed each as one argument, so argparse rejected them before the guards
 ran. That output was discarded and the commands were rerun literally.
+I18 (reporting glitch): one git status line was damaged when pasted back in the
+step 13 report; the real status was checked in the tool output.
