@@ -48,6 +48,14 @@ also records and prints total calls and token totals. The folder guard stays
 name-only (the output folder must be named ambiguity_stability) so tests can
 use a temp folder. Reason: a max_tokens answer with no text raises
 RuntimeError, which starts refusal bisection and could multiply paid calls.
+D10 (Dec 11 2026): the analysis pools pilot.json (3 runs) and runs.json (12
+runs): same production path, same 16 records, same order; only usable runs
+enter. The Dec 11 probe call (truncated, not saved to a file) is excluded from
+the statistics and disclosed. The "dataset" field of pilot.json is scrubbed of
+the local absolute path by a single-field edit, verified by comparing the
+parsed JSON before and after; the runner now records the dataset path relative
+to the project root. Reason: do not publish a local path; keep the evidence
+otherwise untouched.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -109,3 +117,6 @@ zsh passed each as one argument, so argparse rejected them before the guards
 ran. That output was discarded and the commands were rerun literally.
 I18 (reporting glitch): one git status line was damaged when pasted back in the
 step 13 report; the real status was checked in the tool output.
+I19 (operator): an unrequested offline summary of pilot.json was run in step
+14 (read-only, nothing saved, disclosed).
+I20 (found issue): pilot.json stored the absolute local path of the dataset.
