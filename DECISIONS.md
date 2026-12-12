@@ -179,3 +179,6 @@ Only section (9) is the fair reading and is the one the report must cite.
 I28 (reviewer): the truncation bullet in the step 19 text was written as if both
 truncated calls behaved like runs.json run 4; run 0's call returned no text and
 triggered bisection. Caught by Claude Code's step 19 report.
+I29 (operator): the commit "Log D15, I28" (4d530ea) also contained D14, which
+was left uncommitted in step 19; its message names only D15 and I28. History
+is not rewritten (nothing was pushed; the content is correct).
