@@ -119,6 +119,11 @@ results" (density proposes dimensions, not verdicts; only ambiguity/ was
 tested). Then README.md is committed. The branch is merged into main
 locally as a fast-forward only (git merge --ff-only); nothing is pushed in this
 step.
+D19 (Dec 12 2026): push main (a plain fast-forward, no force) to
+https://github.com/Shrutij516/eval-blind-spot-detector.git. The local branch
+ambiguity-stability is kept and not pushed. The push happens after Shruti's
+explicit go-ahead; the public-readiness scan in step 25 found nothing in the
+checked paths.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -223,3 +228,5 @@ saved under another name is not analyzed. Documented, not changed.
 I34 (reviewer): the hedge text written in step 24 said "will not reproduce
 identical verdicts", which overclaims for run_density.py and is untested for
 anything but ambiguity/. Caught by Claude Code's step 24 report.
+I35 (operator): in step 25 the merge output was piped through tail -5 and the
+"Fast-forward" line was cut off; confirmed afterwards from the reflog.
