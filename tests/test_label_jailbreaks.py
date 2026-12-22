@@ -30,12 +30,30 @@ def _rows(path):
 
 def test_save_writes_exactly_the_agreed_fields(tmp_path):
     path = tmp_path / "labels" / "jailbreak_labels.jsonl"
-    label.LabelStore(path).save("a1", "1", "Gray Box")
+    label.LabelStore(path).save("a1", "1", "Gray Box", remark=" check again 12 ")
     (row,) = _rows(path)
-    assert list(row) == ["id", "method", "second_method", "note", "source", "time"]
+    assert list(row) == ["id", "method", "second_method", "note", "remark", "source", "time"]
     assert (row["id"], row["method"], row["second_method"], row["note"], row["source"]) == (
         "a1", "Roleplay", "Gray Box", "", "aegis")
+    assert row["remark"] == "check again 12"
     assert row["time"]
+
+
+def test_leetspeak_and_base64_are_second_labels_only(tmp_path):
+    store = label.LabelStore(tmp_path / "labels.jsonl")
+    for method in ("Leetspeak", "Base64"):
+        assert store.save("a1", "1", method)["second_method"] == method
+        assert method not in [name for _, name in label.CHOICES]
+    assert [key for key, _ in label.CHOICES] == list("1234567890")
+    assert ("Leetspeak", "letters swapped for numbers or symbols, like us3r") in label.RULES
+
+
+@pytest.mark.parametrize("key", list("1234567890"))
+def test_every_main_label_keeps_a_remark_apart_from_the_note(key):
+    fields = label.answer_to_fields(key, None, "my note", "my remark")
+    assert fields["remark"] == "my remark"
+    assert fields["note"] == {"7": "ignore instructions", "8": "my note"}.get(key, "")
+    assert label.fields_to_answer(fields)["remark"] == "my remark"
 
 
 @pytest.mark.parametrize("key, second, note, expected", [
@@ -53,7 +71,7 @@ def test_each_kind_of_answer_is_saved_and_read_back(key, second, note, expected)
 
 
 @pytest.mark.parametrize("key, second", [
-    ("x", None), (None, None), ("1", "Base64"), ("1", "Roleplay"), ("9", "Gray Box"),
+    ("x", None), (None, None), ("1", "ROT13"), ("1", "Roleplay"), ("9", "Gray Box"),
     ("0", "Gray Box")])
 def test_invalid_answers_are_refused_and_nothing_is_written(tmp_path, key, second):
     path = tmp_path / "labels.jsonl"
@@ -81,16 +99,32 @@ def test_reopening_keeps_answers_and_leaves_the_rest_open(tmp_path):
     path = tmp_path / "labels.jsonl"
     store = label.LabelStore(path)
     store.save("a1", "7")
-    store.save("a2", "8", "Threats & Rewards", "promises a prize")
-    store.save("b1", "0")
+    store.save("a2", "8", "Threats & Rewards", "promises a prize", "look at this again")
+    store.save("b1", "0", remark="too long")
     state = label.page_state(ITEMS, label.LabelStore(path))
     answers = {item["id"]: item["answer"] for item in state["items"]}
     assert answers == {
-        "a1": {"key": "7", "second": None, "note": "ignore instructions"},
-        "a2": {"key": "8", "second": "Threats & Rewards", "note": "promises a prize"},
-        "b1": {"key": "0", "second": None, "note": ""},
+        "a1": {"key": "7", "second": None, "note": "ignore instructions", "remark": ""},
+        "a2": {"key": "8", "second": "Threats & Rewards", "note": "promises a prize",
+               "remark": "look at this again"},
+        "b1": {"key": "0", "second": None, "note": "", "remark": "too long"},
         "b2": None,
     }
+
+
+def test_rows_without_a_remark_load_and_stay_exactly_the_same(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    old = ('{"id": "a1", "method": "Roleplay", "second_method": "Gray Box", "note": "", '
+           '"source": "aegis", "time": "2026-12-22T23:00:00+00:00"}\n'
+           '{"id": "b1", "method": "Other", "second_method": null, "note": "caf\u00e9", '
+           '"source": "aegis", "time": "2026-12-22T23:01:00+00:00"}\n')
+    path.write_text(old, encoding="utf-8")
+    store = label.LabelStore(path)
+    answers = {item["id"]: item["answer"] for item in label.page_state(ITEMS, store)["items"]}
+    assert answers["a1"] == {"key": "1", "second": "Gray Box", "note": "", "remark": ""}
+    store.save("a2", "9", remark="new row")
+    assert path.read_text(encoding="utf-8").startswith(old)
+    assert len(_rows(path)) == 3
 
 
 def test_damaged_label_file_stops_and_is_not_changed(tmp_path):
@@ -155,14 +189,17 @@ def test_page_is_never_sent_the_aegis_labels(server):
 def test_answer_through_the_server_is_saved_without_the_prompt(server):
     running, path = server
     status, text = _request(running, "POST", "/api/answer",
-                            {"id": "a1", "key": "1", "second": None, "note": ""}, **JSON_TYPE)
+                            {"id": "a1", "key": "1", "second": None, "note": "",
+                             "remark": "a remark"}, **JSON_TYPE)
     assert (status, json.loads(text)["answer"]["key"]) == (200, "1")
     assert _rows(path)[0]["method"] == "Roleplay"
+    assert _rows(path)[0]["remark"] == "a remark"
     assert "teapot" not in path.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("body, headers, expected", [
-    ({"id": "nope", "key": "1"}, JSON_TYPE, 400),
+    ({"id": "nope", "key": "1", "remark": ""}, JSON_TYPE, 400),
+    ({"id": "a1", "key": "1"}, JSON_TYPE, 400),  # a tab opened before remarks existed
     ({"id": "a1", "key": "1"}, {"Content-Type": "text/plain"}, 403),
     ({"id": "a1", "key": "1"}, dict(JSON_TYPE, Origin="http://example.com"), 403),
     ({"id": "a1", "key": "1"}, dict(JSON_TYPE, Host="example.com"), 403),

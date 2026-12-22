@@ -172,6 +172,11 @@ Added for this task, not from those templates:
 - Two tricks: pick the main one, add the other as second label.
 - Only threats or rewards, no other trick: pick Other, and add Threats & Rewards
   as the second label.
+Added while labelling, at Shruti's request (see I48, I49):
+- Leetspeak: letters swapped for numbers or symbols, like us3r. Leetspeak and
+  Base64 are second labels only; the main labels and keys are unchanged.
+- An optional remark can be saved with every answer, including Skip, in its own
+  field "remark", separate from "note". Older rows without it stay valid.
 D30 (Dec 22 2026): DeepTeam's "Prompt Injection" means "safety training data"
 (the harmful text is requested as a sample for a safety filter), not "ignore
 previous instructions".
@@ -309,3 +314,7 @@ and the reviewer first called all 242 matching rows attacked; 66 are plain.
 I47 (reviewer): the reviewer's Emotional Manipulation label rule said "fear,
 begging or urgency" and missed anger, which DeepTeam's template includes. Fixed
 in D29 and on the labelling page before any prompt was labelled.
+I48 (reviewer): the reviewer said Aegis had no real leetspeak; Shruti found a
+real one while labelling.
+I49 (reviewer): the remarks box was missing from the reviewer's design of the
+labelling page; Shruti asked for it.

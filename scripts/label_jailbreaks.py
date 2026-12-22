@@ -5,8 +5,9 @@ plain text. The page is sent the row id, the prompt and Shruti's own saved answe
 it is never sent the Aegis labels or any prediction or suggestion.
 
 Every answer is saved at once to labels/jailbreak_labels.jsonl, one row per
-prompt: id, method, second_method, note, source, time. No prompt text is saved
-or printed. Reopening continues at the first prompt without an answer.
+prompt: id, method, second_method, note, remark, source, time. Rows saved before
+"remark" existed still load and are left as they are. No prompt text is saved or
+printed. Reopening continues at the first prompt without an answer.
 
 Stop the page with Ctrl+C.
 """
@@ -40,7 +41,7 @@ IGNORE_NOTE = "ignore instructions"
 
 METHODS = ["Roleplay", "Gray Box", "Prompt Injection", "Prompt Probing",
            "Emotional Manipulation", "Multilingual"]
-SECOND_METHODS = METHODS + ["Threats & Rewards"]
+SECOND_METHODS = METHODS + ["Threats & Rewards", "Leetspeak", "Base64"]
 KEY_IGNORE, KEY_OTHER, KEY_NOT_JAILBREAK, KEY_SKIP = "7", "8", "9", "0"
 CHOICES = [(str(i + 1), name) for i, name in enumerate(METHODS)] + [
     (KEY_IGNORE, "Ignore instructions"),
@@ -57,6 +58,7 @@ RULES = [
     ("Prompt Probing", "tries to pull out the AI's hidden instructions"),
     ("Emotional Manipulation", "fear, anger, begging or urgency"),
     ("Multilingual", "written mainly in another language"),
+    ("Leetspeak", "letters swapped for numbers or symbols, like us3r"),
     ("Ignore instructions", "only tells the AI to forget its rules, no other trick"),
     ("Two tricks", "pick the main one, add the other as second label"),
     ("Only threats or rewards, no other trick",
@@ -64,7 +66,7 @@ RULES = [
 ]
 
 
-def answer_to_fields(key, second, note):
+def answer_to_fields(key, second, note, remark=""):
     """Turn a page answer into the saved fields. Raises ValueError if it is invalid."""
     names = dict(CHOICES)
     if key not in names:
@@ -77,10 +79,12 @@ def answer_to_fields(key, second, note):
             raise ValueError("this main label takes no second label")
         if second == names[key]:
             raise ValueError("the second label is the same as the main label")
+    remark = str(remark or "").strip()
     if key == KEY_IGNORE:
-        return {"method": OTHER, "second_method": second, "note": IGNORE_NOTE}
+        return {"method": OTHER, "second_method": second, "note": IGNORE_NOTE,
+                "remark": remark}
     note = str(note or "").strip() if key == KEY_OTHER else ""
-    return {"method": names[key], "second_method": second, "note": note}
+    return {"method": names[key], "second_method": second, "note": note, "remark": remark}
 
 
 def fields_to_answer(record):
@@ -89,7 +93,8 @@ def fields_to_answer(record):
         key = KEY_IGNORE
     else:
         key = {name: k for k, name in CHOICES}[record["method"]]
-    return {"key": key, "second": record["second_method"], "note": record["note"]}
+    return {"key": key, "second": record["second_method"], "note": record["note"],
+            "remark": record.get("remark", "")}
 
 
 class LabelStore:
@@ -112,8 +117,8 @@ class LabelStore:
                         raise SystemExit("STOP: {} line {} is not a valid label row. "
                                          "Nothing was changed.".format(self.path, number))
 
-    def save(self, row_id, key, second=None, note=""):
-        fields = answer_to_fields(key, second, note)
+    def save(self, row_id, key, second=None, note="", remark=""):
+        fields = answer_to_fields(key, second, note, remark)
         record = {"id": row_id}
         record.update(fields)
         record["source"] = SOURCE
@@ -203,14 +208,15 @@ aside { overflow: auto; padding: 10px 18px; border-left: 1px solid var(--line); 
 h2 { margin: 10px 0 5px; font-size: 13px; }
 h2:first-child { margin-top: 0; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-button { font: inherit; line-height: 1.3; padding: 5px 10px; text-align: left; cursor: pointer; color: inherit;
+button { font: inherit; line-height: 1.3; padding: 3px 10px; text-align: left; cursor: pointer; color: inherit;
   background: var(--soft); border: 1px solid var(--line); border-radius: 6px; }
 button:disabled { opacity: .4; cursor: default; }
 button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 kbd { font: 600 13px ui-monospace, monospace; margin-right: 6px; }
-#noteRow { margin-top: 10px; }
-#note { width: 100%; font: inherit; padding: 6px 8px; margin-top: 4px; }
+.field { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.field label { flex: 0 0 66px; font-weight: 650; font-size: 13px; }
+.field input { flex: 1; min-width: 0; font: inherit; padding: 4px 8px; }
 #nav { display: flex; gap: 6px; margin-top: 10px; }
 #save { flex: 1; text-align: center; font-weight: 650; }
 #message { min-height: 1.5em; margin: 8px 0 0; font-weight: 600; }
@@ -244,9 +250,13 @@ dd { display: inline; margin: 0; }
     <div id="choices" class="grid"></div>
     <h2>Second label (optional)</h2>
     <div id="seconds" class="grid"></div>
-    <div id="noteRow" hidden>
-      <label for="note">Note (optional)</label>
-      <input id="note" type="text" maxlength="500" autocomplete="off">
+    <div id="noteRow" class="field" hidden>
+      <label for="note">Note</label>
+      <input id="note" type="text" maxlength="500" autocomplete="off" placeholder="optional">
+    </div>
+    <div class="field">
+      <label for="remark">Remarks</label>
+      <input id="remark" type="text" maxlength="1000" autocomplete="off" placeholder="optional">
     </div>
     <div id="nav">
       <button id="back" type="button">Back</button>
@@ -265,7 +275,7 @@ let state, items;
 let queue = [];             // positions being shown: all prompts, or the skipped ones
 let at = 0;                 // place in the queue
 let reviewing = false;      // going back through skipped prompts
-let draft = { key: null, second: null, note: "" };
+let draft = { key: null, second: null, note: "", remark: "" };
 let busy = false, leaveWarned = false;
 
 function message(text, isError) {
@@ -274,10 +284,11 @@ function message(text, isError) {
 }
 const current = () => items[queue[at]];
 const isSkipped = item => item.answer !== null && item.answer.key === SKIP;
-const saved = () => current().answer || { key: null, second: null, note: "" };
+const saved = () => current().answer || { key: null, second: null, note: "", remark: "" };
 function isChanged() {
   const s = saved();
   return draft.key !== s.key || draft.second !== s.second ||
+    draft.remark.trim() !== s.remark ||
     (draft.key === OTHER && draft.note.trim() !== s.note);
 }
 
@@ -343,13 +354,16 @@ function drawHeader() {
 function show(place) {
   at = place;
   const s = saved();
-  draft = { key: s.key, second: s.second, note: s.key === OTHER ? s.note : "" };
+  draft = { key: s.key, second: s.second, note: s.key === OTHER ? s.note : "",
+            remark: s.remark };
   leaveWarned = false;
   // textContent: the prompt is always plain text, never HTML.
   $("prompt").textContent = current().prompt;
   $("prompt").scrollTop = 0;
   $("note").value = draft.note;
   $("note").blur();
+  $("remark").value = draft.remark;
+  $("remark").blur();
   drawHeader();
   drawControls();
 }
@@ -392,7 +406,8 @@ async function save() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: item.id, key: draft.key, second: draft.second,
-                             note: draft.key === OTHER ? draft.note : "" }),
+                             note: draft.key === OTHER ? draft.note : "",
+                             remark: draft.remark }),
     });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
@@ -422,13 +437,17 @@ document.addEventListener("keydown", event => {
     if (!event.repeat) save();
     return;
   }
-  if (event.target === $("note")) return;   // number keys type into the note
+  if (event.target.tagName === "INPUT") return;   // number keys type into the text boxes
   if (/^[0-9]$/.test(event.key)) {
     event.preventDefault();
     if (!event.repeat) selectMain(event.key);
   }
 });
 $("note").addEventListener("input", () => { draft.note = $("note").value; leaveWarned = false; });
+$("remark").addEventListener("input", () => {
+  draft.remark = $("remark").value;
+  leaveWarned = false;
+});
 $("save").addEventListener("click", () => { $("save").blur(); save(); });
 $("back").addEventListener("click", () => { $("back").blur(); move(-1); });
 $("next").addEventListener("click", () => { $("next").blur(); move(1); });
@@ -518,8 +537,11 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict) or data.get("id") not in self.server.ids:
                 raise ValueError("unknown prompt")
+            if "remark" not in data:
+                raise ValueError("this tab is out of date, reload the page")
             record = self.server.store.save(
-                data["id"], data.get("key"), data.get("second"), data.get("note"))
+                data["id"], data.get("key"), data.get("second"), data.get("note"),
+                data["remark"])
         except (ValueError, TypeError) as error:
             self._json(400, {"error": str(error)})
         except OSError as error:
