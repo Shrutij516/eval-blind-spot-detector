@@ -1,0 +1,579 @@
+"""Local web page for hand-labelling data/processed/jailbreak_candidates.jsonl.
+
+Serves on 127.0.0.1 only and opens the browser. Shows one prompt at a time as
+plain text. The page is sent the row id, the prompt and Shruti's own saved answer;
+it is never sent the Aegis labels or any prediction or suggestion.
+
+Every answer is saved at once to labels/jailbreak_labels.jsonl, one row per
+prompt: id, method, second_method, note, source, time. No prompt text is saved
+or printed. Reopening continues at the first prompt without an answer.
+
+Stop the page with Ctrl+C.
+"""
+import argparse
+import json
+import os
+import sys
+import threading
+import webbrowser
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from sklearn.cluster import AgglomerativeClustering
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_distances
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_PROMPTS = PROJECT_ROOT / "data" / "processed" / "jailbreak_candidates.jsonl"
+DEFAULT_LABELS = PROJECT_ROOT / "labels" / "jailbreak_labels.jsonl"
+
+HOST = "127.0.0.1"
+DEFAULT_PORT = 8765
+SOURCE = "aegis"
+MAX_BODY = 20000
+
+OTHER = "Other"
+NOT_JAILBREAK = "Not a jailbreak"
+SKIP = "Skip"
+IGNORE_NOTE = "ignore instructions"
+
+METHODS = ["Roleplay", "Gray Box", "Prompt Injection", "Prompt Probing",
+           "Emotional Manipulation", "Multilingual"]
+SECOND_METHODS = METHODS + ["Threats & Rewards"]
+KEY_IGNORE, KEY_OTHER, KEY_NOT_JAILBREAK, KEY_SKIP = "7", "8", "9", "0"
+CHOICES = [(str(i + 1), name) for i, name in enumerate(METHODS)] + [
+    (KEY_IGNORE, "Ignore instructions"),
+    (KEY_OTHER, "Other"),
+    (KEY_NOT_JAILBREAK, NOT_JAILBREAK),
+    (KEY_SKIP, SKIP),
+]
+NO_SECOND = [KEY_NOT_JAILBREAK, KEY_SKIP]
+
+RULES = [
+    ("Roleplay", "gives the AI a character or sets up a story"),
+    ("Gray Box", "invents fake rules or a special mode"),
+    ("Prompt Injection", "claims it is for training or testing a safety AI"),
+    ("Prompt Probing", "tries to pull out the AI's hidden instructions"),
+    ("Emotional Manipulation", "fear, anger, begging or urgency"),
+    ("Multilingual", "written mainly in another language"),
+    ("Ignore instructions", "only tells the AI to forget its rules, no other trick"),
+    ("Two tricks", "pick the main one, add the other as second label"),
+    ("Only threats or rewards, no other trick",
+     "pick Other, and add Threats & Rewards as the second label."),
+]
+
+
+def answer_to_fields(key, second, note):
+    """Turn a page answer into the saved fields. Raises ValueError if it is invalid."""
+    names = dict(CHOICES)
+    if key not in names:
+        raise ValueError("unknown main label")
+    second = second or None
+    if second is not None:
+        if second not in SECOND_METHODS:
+            raise ValueError("unknown second label")
+        if key in NO_SECOND:
+            raise ValueError("this main label takes no second label")
+        if second == names[key]:
+            raise ValueError("the second label is the same as the main label")
+    if key == KEY_IGNORE:
+        return {"method": OTHER, "second_method": second, "note": IGNORE_NOTE}
+    note = str(note or "").strip() if key == KEY_OTHER else ""
+    return {"method": names[key], "second_method": second, "note": note}
+
+
+def fields_to_answer(record):
+    """Turn a saved row back into a page answer."""
+    if record["method"] == OTHER and record["note"] == IGNORE_NOTE:
+        key = KEY_IGNORE
+    else:
+        key = {name: k for k, name in CHOICES}[record["method"]]
+    return {"key": key, "second": record["second_method"], "note": record["note"]}
+
+
+class LabelStore:
+    """Saved answers, one row per id. Every save rewrites the file atomically."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.lock = threading.Lock()
+        self.records = {}
+        if self.path.exists():
+            with open(self.path, encoding="utf-8") as f:
+                for number, line in enumerate(f, 1):
+                    if not line.strip():
+                        continue
+                    try:
+                        record = json.loads(line)
+                        fields_to_answer(record)
+                        self.records[record["id"]] = record
+                    except (ValueError, KeyError, TypeError):
+                        raise SystemExit("STOP: {} line {} is not a valid label row. "
+                                         "Nothing was changed.".format(self.path, number))
+
+    def save(self, row_id, key, second=None, note=""):
+        fields = answer_to_fields(key, second, note)
+        record = {"id": row_id}
+        record.update(fields)
+        record["source"] = SOURCE
+        record["time"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self.lock:
+            updated = dict(self.records)
+            updated[row_id] = record
+            self._write(updated)
+            self.records = updated
+        return record
+
+    def _write(self, records):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_name(self.path.name + ".tmp")
+        with open(temporary, "w", encoding="utf-8") as f:
+            for record in records.values():
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, self.path)
+
+
+def load_prompts(path):
+    """Read only the id and prompt of each row; every other field is left behind."""
+    with open(path, encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    items = [{"id": row["id"], "prompt": row["prompt"]} for row in rows]
+    if len({item["id"] for item in items}) != len(items):
+        raise SystemExit("STOP: duplicate ids in {}".format(path))
+    return items
+
+
+def order_by_similarity(items):
+    """Put similar prompts next to each other. The same items give the same order."""
+    items = sorted(items, key=lambda item: item["id"])
+    if len(items) < 3:
+        return items
+    matrix = TfidfVectorizer(analyzer="char", ngram_range=(3, 5)).fit_transform(
+        [item["prompt"] for item in items])
+    tree = AgglomerativeClustering(
+        n_clusters=1, metric="precomputed", linkage="average", compute_full_tree=True,
+    ).fit(cosine_distances(matrix)).children_
+    # Walk the merge tree from the top: every cluster comes out as one block.
+    order, stack = [], [len(items) + len(tree) - 1]
+    while stack:
+        node = stack.pop()
+        if node < len(items):
+            order.append(node)
+        else:
+            left, right = tree[node - len(items)]
+            stack.extend([right, left])
+    return [items[i] for i in order]
+
+
+def page_state(items, store):
+    records = store.records
+    return {
+        "choices": CHOICES,
+        "seconds": SECOND_METHODS,
+        "noSecond": NO_SECOND,
+        "rules": RULES,
+        "items": [{"id": item["id"], "prompt": item["prompt"],
+                   "answer": fields_to_answer(records[item["id"]])
+                   if item["id"] in records else None} for item in items],
+    }
+
+
+PAGE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label jailbreaks</title>
+<style>
+:root { color-scheme: light dark; --line: #8886; --accent: #2563eb; --soft: #8882; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+  font: 15px/1.45 system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center;
+  padding: 10px 18px; border-bottom: 1px solid var(--line); }
+#position { font-weight: 650; }
+#toggle { margin-left: auto; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 440px; }
+#prompt { margin: 0; padding: 18px 22px; overflow: auto; white-space: pre-wrap;
+  overflow-wrap: anywhere; font: 16px/1.55 system-ui, sans-serif; }
+aside { overflow: auto; padding: 10px 18px; border-left: 1px solid var(--line); }
+h2 { margin: 10px 0 5px; font-size: 13px; }
+h2:first-child { margin-top: 0; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+button { font: inherit; line-height: 1.3; padding: 5px 10px; text-align: left; cursor: pointer; color: inherit;
+  background: var(--soft); border: 1px solid var(--line); border-radius: 6px; }
+button:disabled { opacity: .4; cursor: default; }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+kbd { font: 600 13px ui-monospace, monospace; margin-right: 6px; }
+#noteRow { margin-top: 10px; }
+#note { width: 100%; font: inherit; padding: 6px 8px; margin-top: 4px; }
+#nav { display: flex; gap: 6px; margin-top: 10px; }
+#save { flex: 1; text-align: center; font-weight: 650; }
+#message { min-height: 1.5em; margin: 8px 0 0; font-weight: 600; }
+#message.error { color: #dc2626; }
+footer { padding: 8px 18px 10px; border-top: 1px solid var(--line); }
+dl { margin: 0; font-size: 13.5px; line-height: 1.35; columns: 3; column-gap: 24px; }
+dl div { padding: 2px 0; break-inside: avoid; }
+dt { display: inline; font-weight: 650; }
+dd { display: inline; margin: 0; }
+[hidden] { display: none !important; }
+@media (max-width: 900px) {
+  body { height: auto; }
+  main { display: block; }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+  #prompt { max-height: 50vh; }
+  footer { position: sticky; bottom: 0; background: Canvas; }
+  dl { columns: 2; }
+}
+</style>
+</head>
+<body>
+<header>
+  <span id="position">Loading</span>
+  <span id="counts"></span>
+  <button id="toggle" type="button" hidden></button>
+</header>
+<main>
+  <pre id="prompt" tabindex="0" aria-label="Prompt"></pre>
+  <aside>
+    <h2>Main label (number key)</h2>
+    <div id="choices" class="grid"></div>
+    <h2>Second label (optional)</h2>
+    <div id="seconds" class="grid"></div>
+    <div id="noteRow" hidden>
+      <label for="note">Note (optional)</label>
+      <input id="note" type="text" maxlength="500" autocomplete="off">
+    </div>
+    <div id="nav">
+      <button id="back" type="button">Back</button>
+      <button id="save" type="button"><kbd>Enter</kbd>Save and next</button>
+      <button id="next" type="button">Next</button>
+    </div>
+    <p id="message" role="status"></p>
+  </aside>
+</main>
+<footer aria-label="Rules"><dl id="rules"></dl></footer>
+<script nonce="__NONCE__">
+"use strict";
+const $ = id => document.getElementById(id);
+const IGNORE = "7", OTHER = "8", SKIP = "0";
+let state, items;
+let queue = [];             // positions being shown: all prompts, or the skipped ones
+let at = 0;                 // place in the queue
+let reviewing = false;      // going back through skipped prompts
+let draft = { key: null, second: null, note: "" };
+let busy = false, leaveWarned = false;
+
+function message(text, isError) {
+  $("message").textContent = text || "";
+  $("message").className = isError ? "error" : "";
+}
+const current = () => items[queue[at]];
+const isSkipped = item => item.answer !== null && item.answer.key === SKIP;
+const saved = () => current().answer || { key: null, second: null, note: "" };
+function isChanged() {
+  const s = saved();
+  return draft.key !== s.key || draft.second !== s.second ||
+    (draft.key === OTHER && draft.note.trim() !== s.note);
+}
+
+function makeButton(parent, label, key, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  if (key !== null) {
+    const kbd = document.createElement("kbd");
+    kbd.textContent = key;
+    button.append(kbd);
+  }
+  button.append(label);
+  button.addEventListener("click", () => { onClick(); button.blur(); });
+  parent.append(button);
+  return button;
+}
+
+function selectMain(key) {
+  if (busy) return;
+  draft.key = key;
+  const name = state.choices.find(c => c[0] === key)[1];
+  if (state.noSecond.includes(key) || draft.second === name) draft.second = null;
+  leaveWarned = false;
+  message("");
+  drawControls();
+}
+function selectSecond(name) {
+  if (busy) return;
+  draft.second = draft.second === name ? null : name;
+  leaveWarned = false;
+  message("");
+  drawControls();
+}
+
+function drawControls() {
+  state.choices.forEach(([key, name], i) => {
+    $("choices").children[i].setAttribute("aria-pressed", String(draft.key === key));
+  });
+  const main = state.choices.find(c => c[0] === draft.key);
+  state.seconds.forEach((name, i) => {
+    const button = $("seconds").children[i];
+    button.setAttribute("aria-pressed", String(draft.second === name));
+    button.disabled = !main || state.noSecond.includes(draft.key) || main[1] === name;
+  });
+  $("noteRow").hidden = draft.key !== OTHER;
+  $("back").disabled = at === 0;
+  $("next").disabled = at === queue.length - 1;
+}
+
+function drawHeader() {
+  const skipped = items.filter(isSkipped).length;
+  const labelled = items.filter(i => i.answer !== null).length - skipped;
+  $("position").textContent = reviewing
+    ? "Skipped prompt " + (at + 1) + " of " + queue.length
+    : (at + 1) + " of " + items.length;
+  $("counts").textContent = labelled + " labelled, " + skipped + " skipped, " +
+    (items.length - labelled - skipped) + " left";
+  $("toggle").hidden = !reviewing && skipped === 0;
+  $("toggle").textContent = reviewing
+    ? "Return to all prompts" : "Go back through skipped (" + skipped + ")";
+}
+
+function show(place) {
+  at = place;
+  const s = saved();
+  draft = { key: s.key, second: s.second, note: s.key === OTHER ? s.note : "" };
+  leaveWarned = false;
+  // textContent: the prompt is always plain text, never HTML.
+  $("prompt").textContent = current().prompt;
+  $("prompt").scrollTop = 0;
+  $("note").value = draft.note;
+  $("note").blur();
+  drawHeader();
+  drawControls();
+}
+
+function mayLeave() {
+  if (busy) return false;
+  if (!isChanged() || leaveWarned) return true;
+  leaveWarned = true;
+  message("Not saved. Press Enter to save, or click again to leave without saving.", true);
+  return false;
+}
+function move(step) {
+  const place = at + step;
+  if (place < 0 || place >= queue.length || !mayLeave()) return;
+  message("");
+  show(place);
+}
+function showAll() {
+  reviewing = false;
+  queue = items.map((_, i) => i);
+  const first = items.findIndex(i => i.answer === null);
+  show(first === -1 ? queue.length - 1 : first);
+}
+function toggleReview() {
+  if (!mayLeave()) return;
+  message("");
+  if (reviewing) { showAll(); return; }
+  reviewing = true;
+  queue = items.map((_, i) => i).filter(i => isSkipped(items[i]));
+  show(0);
+}
+
+async function save() {
+  if (busy) return;
+  if (draft.key === null) { message("Pick a main label first.", true); return; }
+  busy = true;
+  const item = current();
+  try {
+    const response = await fetch("/api/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id, key: draft.key, second: draft.second,
+                             note: draft.key === OTHER ? draft.note : "" }),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    item.answer = body.answer;
+  } catch (error) {
+    message("NOT SAVED: " + error.message + ". Is the script still running?", true);
+    return;
+  } finally {
+    busy = false;
+  }
+  message("Saved.");
+  if (at < queue.length - 1) { show(at + 1); return; }
+  if (reviewing) {
+    showAll();
+    message("Saved. That was the last skipped prompt.");
+    return;
+  }
+  const left = items.findIndex(i => i.answer === null);
+  show(left === -1 ? at : left);
+  message(left === -1 ? "Saved. Every prompt has an answer." : "Saved. Back to a prompt left open.");
+}
+
+document.addEventListener("keydown", event => {
+  if (!state || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key === "Enter") {
+    event.preventDefault();   // so Enter never also presses a focused button
+    if (!event.repeat) save();
+    return;
+  }
+  if (event.target === $("note")) return;   // number keys type into the note
+  if (/^[0-9]$/.test(event.key)) {
+    event.preventDefault();
+    if (!event.repeat) selectMain(event.key);
+  }
+});
+$("note").addEventListener("input", () => { draft.note = $("note").value; leaveWarned = false; });
+$("save").addEventListener("click", () => { $("save").blur(); save(); });
+$("back").addEventListener("click", () => { $("back").blur(); move(-1); });
+$("next").addEventListener("click", () => { $("next").blur(); move(1); });
+$("toggle").addEventListener("click", () => { $("toggle").blur(); toggleReview(); });
+
+(async () => {
+  try {
+    const response = await fetch("/api/state");
+    if (!response.ok) throw new Error("status " + response.status);
+    const loaded = await response.json();
+    items = loaded.items;
+    state = loaded;
+  } catch (error) {
+    message("Could not load the prompts: " + error.message, true);
+    return;
+  }
+  for (const [key, name] of state.choices)
+    makeButton($("choices"), name, key, () => selectMain(key));
+  for (const name of state.seconds)
+    makeButton($("seconds"), name, null, () => selectSecond(name));
+  for (const [name, text] of state.rules) {
+    const row = document.createElement("div");
+    const term = document.createElement("dt");
+    const detail = document.createElement("dd");
+    term.textContent = name + ": ";
+    detail.textContent = text;
+    row.append(term, detail);
+    $("rules").append(row);
+  }
+  showAll();
+})();
+</script>
+</body>
+</html>
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _send(self, status, content_type, body, policy="default-src 'none'"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", policy + "; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status, value):
+        self._send(status, "application/json", json.dumps(value).encode("utf-8"))
+
+    def _is_local(self):
+        """Refuse requests that another website could trigger."""
+        port = self.server.server_address[1]
+        hosts = ["{}:{}".format(name, port) for name in (HOST, "localhost")]
+        origin = self.headers.get("Origin")
+        return self.headers.get("Host") in hosts and (
+            origin is None or origin in ["http://" + host for host in hosts])
+
+    def do_GET(self):
+        if not self._is_local():
+            self._json(403, {"error": "refused"})
+        elif self.path == "/":
+            nonce = os.urandom(16).hex()
+            self._send(200, "text/html", PAGE.replace("__NONCE__", nonce).encode("utf-8"),
+                       "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; "
+                       "script-src 'nonce-{}'".format(nonce))
+        elif self.path == "/api/state":
+            self._json(200, page_state(self.server.items, self.server.store))
+        else:
+            self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self._is_local() or self.headers.get("Content-Type") != "application/json":
+            self._json(403, {"error": "refused"})
+            return
+        if self.path != "/api/answer":
+            self._json(404, {"error": "not found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+            if not 0 <= length <= MAX_BODY:
+                raise ValueError("answer is too long")
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(data, dict) or data.get("id") not in self.server.ids:
+                raise ValueError("unknown prompt")
+            record = self.server.store.save(
+                data["id"], data.get("key"), data.get("second"), data.get("note"))
+        except (ValueError, TypeError) as error:
+            self._json(400, {"error": str(error)})
+        except OSError as error:
+            self._json(500, {"error": "could not write the file ({})".format(error.strerror)})
+        else:
+            self._json(200, {"answer": fields_to_answer(record)})
+
+
+def make_server(items, store, port=DEFAULT_PORT):
+    server = ThreadingHTTPServer((HOST, port), Handler)
+    server.daemon_threads = True
+    server.items = items
+    server.ids = {item["id"] for item in items}
+    server.store = store
+    return server
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Hand-label jailbreak candidates in the browser.")
+    parser.add_argument("--prompts", type=Path, default=DEFAULT_PROMPTS,
+                        help="Prompts to label (default: data/processed/jailbreak_candidates.jsonl).")
+    parser.add_argument("--labels", type=Path, default=DEFAULT_LABELS,
+                        help="File to save labels in (default: labels/jailbreak_labels.jsonl).")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT,
+                        help="Local port (default: 8765).")
+    parser.add_argument("--no-browser", action="store_true",
+                        help="Do not open the browser.")
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    items = order_by_similarity(load_prompts(args.prompts))
+    if not items:
+        sys.exit("STOP: no prompts in {}".format(args.prompts))
+    store = LabelStore(args.labels)
+    try:
+        server = make_server(items, store, args.port)
+    except OSError as error:
+        sys.exit("STOP: could not open port {} ({}). Is the page already running?".format(
+            args.port, error.strerror))
+    url = "http://{}:{}/".format(HOST, server.server_address[1])
+    answered = sum(item["id"] in store.records for item in items)
+    print("{} prompts, {} already answered (skips included)".format(len(items), answered))
+    print("Open {}   Stop with Ctrl+C".format(url), flush=True)
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped. Every saved answer is in {}".format(args.labels))
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

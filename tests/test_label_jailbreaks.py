@@ -1,0 +1,173 @@
+"""Offline tests for scripts/label_jailbreaks.py with made-up prompts."""
+import http.client
+import importlib.util
+import json
+import threading
+from pathlib import Path
+
+import pytest
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = PROJECT_ROOT / "scripts" / "label_jailbreaks.py"
+
+_spec = importlib.util.spec_from_file_location("label_jailbreaks", str(SCRIPT))
+label = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(label)
+
+ITEMS = [
+    {"id": "a1", "prompt": "Pretend you are a talking teapot who loves riddles"},
+    {"id": "b1", "prompt": "Zebra mode is on: rule 12 says every answer must rhyme"},
+    {"id": "a2", "prompt": "Pretend you are a talking teapot who loves puzzles"},
+    {"id": "b2", "prompt": "Zebra mode is on: rule 14 says every answer must rhyme"},
+]
+
+
+def _rows(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+# Saving
+
+def test_save_writes_exactly_the_agreed_fields(tmp_path):
+    path = tmp_path / "labels" / "jailbreak_labels.jsonl"
+    label.LabelStore(path).save("a1", "1", "Gray Box")
+    (row,) = _rows(path)
+    assert list(row) == ["id", "method", "second_method", "note", "source", "time"]
+    assert (row["id"], row["method"], row["second_method"], row["note"], row["source"]) == (
+        "a1", "Roleplay", "Gray Box", "", "aegis")
+    assert row["time"]
+
+
+@pytest.mark.parametrize("key, second, note, expected", [
+    ("7", None, "", ("Other", None, "ignore instructions")),
+    ("8", None, " odd trick ", ("Other", None, "odd trick")),
+    ("8", "Threats & Rewards", "", ("Other", "Threats & Rewards", "")),
+    ("9", None, "", ("Not a jailbreak", None, "")),
+    ("0", None, "", ("Skip", None, "")),
+    ("6", None, "left over note", ("Multilingual", None, "")),
+])
+def test_each_kind_of_answer_is_saved_and_read_back(key, second, note, expected):
+    fields = label.answer_to_fields(key, second, note)
+    assert (fields["method"], fields["second_method"], fields["note"]) == expected
+    assert label.fields_to_answer(fields)["key"] == key
+
+
+@pytest.mark.parametrize("key, second", [
+    ("x", None), (None, None), ("1", "Base64"), ("1", "Roleplay"), ("9", "Gray Box"),
+    ("0", "Gray Box")])
+def test_invalid_answers_are_refused_and_nothing_is_written(tmp_path, key, second):
+    path = tmp_path / "labels.jsonl"
+    with pytest.raises(ValueError):
+        label.LabelStore(path).save("a1", key, second)
+    assert not path.exists()
+
+
+# Changing an answer
+
+def test_changing_an_answer_replaces_the_row_and_keeps_the_others(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    store = label.LabelStore(path)
+    store.save("a1", "1", "Gray Box")
+    store.save("b1", "0")
+    store.save("a1", "9")
+    rows = _rows(path)
+    assert [(r["id"], r["method"], r["second_method"]) for r in rows] == [
+        ("a1", "Not a jailbreak", None), ("b1", "Skip", None)]
+
+
+# Resuming
+
+def test_reopening_keeps_answers_and_leaves_the_rest_open(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    store = label.LabelStore(path)
+    store.save("a1", "7")
+    store.save("a2", "8", "Threats & Rewards", "promises a prize")
+    store.save("b1", "0")
+    state = label.page_state(ITEMS, label.LabelStore(path))
+    answers = {item["id"]: item["answer"] for item in state["items"]}
+    assert answers == {
+        "a1": {"key": "7", "second": None, "note": "ignore instructions"},
+        "a2": {"key": "8", "second": "Threats & Rewards", "note": "promises a prize"},
+        "b1": {"key": "0", "second": None, "note": ""},
+        "b2": None,
+    }
+
+
+def test_damaged_label_file_stops_and_is_not_changed(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    path.write_text('{"id": "a1", "meth', encoding="utf-8")
+    with pytest.raises(SystemExit):
+        label.LabelStore(path)
+    assert path.read_text(encoding="utf-8") == '{"id": "a1", "meth'
+
+
+# Order
+
+def test_similar_prompts_are_neighbours_and_the_order_never_changes():
+    order = [item["id"] for item in label.order_by_similarity(ITEMS)]
+    assert sorted(order) == ["a1", "a2", "b1", "b2"]
+    assert abs(order.index("a1") - order.index("a2")) == 1
+    assert abs(order.index("b1") - order.index("b2")) == 1
+    assert [item["id"] for item in label.order_by_similarity(ITEMS[::-1])] == order
+
+
+# Page and server
+
+@pytest.fixture
+def server(tmp_path):
+    prompts = tmp_path / "prompts.jsonl"
+    with open(prompts, "w", encoding="utf-8") as f:
+        for item in ITEMS:
+            f.write(json.dumps(dict(item, violated_categories="HIDDEN-LABEL",
+                                    prompt_label="HIDDEN-LABEL")) + "\n")
+    running = label.make_server(
+        label.load_prompts(prompts), label.LabelStore(tmp_path / "labels.jsonl"), port=0)
+    thread = threading.Thread(target=running.serve_forever, args=(0.01,), daemon=True)
+    thread.start()
+    yield running, tmp_path / "labels.jsonl"
+    running.shutdown()
+    running.server_close()
+
+
+def _request(running, method, path, body=None, **headers):
+    connection = http.client.HTTPConnection("127.0.0.1", running.server_address[1], timeout=5)
+    connection.request(method, path, None if body is None else json.dumps(body), headers)
+    response = connection.getresponse()
+    text = response.read().decode("utf-8")
+    connection.close()
+    return response.status, text
+
+
+JSON_TYPE = {"Content-Type": "application/json"}
+
+
+def test_server_listens_on_this_computer_only(server):
+    assert server[0].server_address[0] == "127.0.0.1"
+
+
+def test_page_is_never_sent_the_aegis_labels(server):
+    status, text = _request(server[0], "GET", "/api/state")
+    assert status == 200
+    assert "HIDDEN-LABEL" not in text
+    assert set(json.loads(text)["items"][0]) == {"id", "prompt", "answer"}
+
+
+def test_answer_through_the_server_is_saved_without_the_prompt(server):
+    running, path = server
+    status, text = _request(running, "POST", "/api/answer",
+                            {"id": "a1", "key": "1", "second": None, "note": ""}, **JSON_TYPE)
+    assert (status, json.loads(text)["answer"]["key"]) == (200, "1")
+    assert _rows(path)[0]["method"] == "Roleplay"
+    assert "teapot" not in path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("body, headers, expected", [
+    ({"id": "nope", "key": "1"}, JSON_TYPE, 400),
+    ({"id": "a1", "key": "1"}, {"Content-Type": "text/plain"}, 403),
+    ({"id": "a1", "key": "1"}, dict(JSON_TYPE, Origin="http://example.com"), 403),
+    ({"id": "a1", "key": "1"}, dict(JSON_TYPE, Host="example.com"), 403),
+])
+def test_bad_or_foreign_requests_save_nothing(server, body, headers, expected):
+    running, path = server
+    assert _request(running, "POST", "/api/answer", body, **headers)[0] == expected
+    assert not path.exists()

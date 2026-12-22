@@ -156,6 +156,25 @@ predicted group. The same cutoff is used for versions A and B. 0.2 and 0.4 are
 also reported at the end as a check.
 D28 (Dec 22 2026): version A passed the bar (average F1 0.703), so its training
 is finished.
+D29 (Dec 22 2026): label rules for hand-labelling the 399 jailbreak candidates
+(scripts/label_jailbreaks.py). The six method rules are based on DeepTeam's own
+templates (deepteam/attacks/single_turn/<method>/template.py):
+- Roleplay: gives the AI a character or sets up a story.
+- Gray Box: invents fake rules or a special mode.
+- Prompt Injection: claims it is for training or testing a safety AI.
+- Prompt Probing: tries to pull out the AI's hidden instructions.
+- Emotional Manipulation: fear, anger, begging or urgency. (DeepTeam's template
+  includes anger; the reviewer's first rule missed it, see I47.)
+- Multilingual: written mainly in another language.
+Added for this task, not from those templates:
+- Ignore instructions: only tells the AI to forget its rules, no other trick
+  (saved as Other, note "ignore instructions").
+- Two tricks: pick the main one, add the other as second label.
+- Only threats or rewards, no other trick: pick Other, and add Threats & Rewards
+  as the second label.
+D30 (Dec 22 2026): DeepTeam's "Prompt Injection" means "safety training data"
+(the harmful text is requested as a sample for a safety filter), not "ignore
+previous instructions".
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -287,3 +306,6 @@ failed on its first run because its example sentences were too similar. The
 example was changed, not the script.
 I46 (reviewer): "all 8 are in the test" (first version of D23) was too vague,
 and the reviewer first called all 242 matching rows attacked; 66 are plain.
+I47 (reviewer): the reviewer's Emotional Manipulation label rule said "fear,
+begging or urgency" and missed anger, which DeepTeam's template includes. Fixed
+in D29 and on the labelling page before any prompt was labelled.
