@@ -8,3 +8,4 @@ env/
 .env
 data/raw/
 data/processed/
+models/

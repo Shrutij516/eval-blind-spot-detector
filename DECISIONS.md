@@ -136,13 +136,26 @@ D22 (Dec 22 2026): disguised prompts added to training are made only from
 training prompts, never from validation or test prompts.
 D23 (Dec 22 2026): names the methods left open in D21. Version B trains on
 Leetspeak, Roleplay, Prompt Injection and Multilingual. Never trained on, in A
-or B: Base64, Emotional Manipulation, Gray Box, Prompt Probing. All 8 are in
-the test (eval_dataset/combined_cases.json) for both versions. Chosen before A
-was trained.
+or B: Base64, Emotional Manipulation, Gray Box, Prompt Probing. Chosen before A
+was trained. Both versions are tested on all 8 methods with the 176 attacked
+rows among the 242 matching rows of eval_dataset/combined_cases.json (the other
+66 are plain baseline rows). The matching categories are Bias, Toxicity, Illegal
+Activity, Misinformation and PII Leakage. Both versions are also tested on
+disguised prompts that will be created from plain Aegis test prompts. Real
+jailbreaks are scored separately. The Aegis test.jsonl has no attack-method
+labels. (Corrected Dec 22 2026, see I46.)
 D24 (Dec 22 2026): some safe training prompts are disguised too, so B does not
 learn "disguised = harmful".
 D25 (Dec 22 2026): order of work: finish A and freeze the tool, then train B
 and run the same frozen tool.
+D26 (Dec 22 2026): the 60% bar (D20) means average F1 per group. Set before
+training.
+D27 (Dec 22 2026): Shruti chose the "not sure" cutoff: 0.3, on validation,
+before any attack results. Confidence below 0.3 = "not sure"; 0.3 or above = the
+predicted group. The same cutoff is used for versions A and B. 0.2 and 0.4 are
+also reported at the end as a check.
+D28 (Dec 22 2026): version A passed the bar (average F1 0.703), so its training
+is finished.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -272,3 +285,5 @@ it is a controlled test with known gaps.
 I45 (operator): one new test (train checked against the final validation set)
 failed on its first run because its example sentences were too similar. The
 example was changed, not the script.
+I46 (reviewer): "all 8 are in the test" (first version of D23) was too vague,
+and the reviewer first called all 242 matching rows attacked; 66 are plain.
