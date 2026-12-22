@@ -6,3 +6,5 @@ venv/
 .venv/
 env/
 .env
+data/raw/
+data/processed/

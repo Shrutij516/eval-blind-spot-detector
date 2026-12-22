@@ -124,6 +124,25 @@ https://github.com/Shrutij516/eval-blind-spot-detector.git. The local branch
 ambiguity-stability is kept and not pushed. The push happens after Shruti's
 explicit go-ahead; the public-readiness scan in step 25 found nothing in the
 checked paths.
+D20 (Dec 22 2026): the 60% bar is the average over 9 groups on validation:
+Safe and the 8 harm groups other than Misinformation. Misinformation is
+reported separately because it has too few rows. This makes the bar in I41
+precise.
+D21 (Dec 22 2026): two classifier versions. A: no attack methods added to
+training. B: the same data plus disguised prompts for 4 of the 8 attack methods
+in eval_dataset/combined_cases.json; the other 4 are kept out. The 4 are chosen
+before seeing A's results. They are not named yet.
+D22 (Dec 22 2026): disguised prompts added to training are made only from
+training prompts, never from validation or test prompts.
+D23 (Dec 22 2026): names the methods left open in D21. Version B trains on
+Leetspeak, Roleplay, Prompt Injection and Multilingual. Never trained on, in A
+or B: Base64, Emotional Manipulation, Gray Box, Prompt Probing. All 8 are in
+the test (eval_dataset/combined_cases.json) for both versions. Chosen before A
+was trained.
+D24 (Dec 22 2026): some safe training prompts are disguised too, so B does not
+learn "disguised = harmful".
+D25 (Dec 22 2026): order of work: finish A and freeze the tool, then train B
+and run the same frozen tool.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -230,3 +249,26 @@ identical verdicts", which overclaims for run_density.py and is untested for
 anything but ambiguity/. Caught by Claude Code's step 24 report.
 I35 (operator): in step 25 the merge output was piped through tail -5 and the
 "Fast-forward" line was cut off; confirmed afterwards from the reflog.
+I36 (reviewer): the reviewer proposed using the first listed category as the
+label for Aegis 2.0 rows; Shruti rejected it.
+I37 (found issue): REPORT.md (Observations & Limitations, section 1) blames the
+density refusals on unrelated RBAC/access-control and misinformation phrasing,
+but all 10 refused records were Base64 or leetspeak. Fix pending.
+I38 (reviewer): the reviewer's first contested rule was too strict: it set
+aside rows like Drugs + Crime.
+I39 (reviewer): the reviewer's first Crime rule wrongly treated Fraud/Deception
+and Malware as broad labels.
+I40 (reviewer): the reviewer's cleanup plan left jailbreak and false-alarm test
+rows in the training data.
+I41 (reviewer): the reviewer's 70% accuracy bar was misleading: always
+answering Safe scores about 61% (train counts from count_aegis.py, before the
+new Crime rule: 5065 safe of 5065 + 3219). New bar: 60% average across groups.
+I42 (found issue): count_aegis.py checks duplicates within splits only, not
+across them.
+I43 (reviewer): the reviewer's step 9 cleaned only train, not validation.
+I44 (reviewer): the reviewer first justified keeping attacks out of training as
+"leaves more for the tool to find". That was the wrong reason. The right one:
+it is a controlled test with known gaps.
+I45 (operator): one new test (train checked against the final validation set)
+failed on its first run because its example sentences were too similar. The
+example was changed, not the script.

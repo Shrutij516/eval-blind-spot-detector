@@ -29,7 +29,7 @@ Each module is independent and independently testable.
 ## Install
 
 ```bash
-pip install pydantic anthropic scipy pytest
+pip install pydantic anthropic scipy scikit-learn pytest
 ```
 
 The `density` and `ambiguity` modules call the Claude API directly via the `anthropic` SDK,
