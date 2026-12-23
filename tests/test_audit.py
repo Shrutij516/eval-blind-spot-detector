@@ -63,6 +63,18 @@ def _load_runner():
     return module
 
 
+def fake_caller(monkeypatch, replies, client=None):
+    """Make every Caller the runner builds answer with replies(prompt)."""
+    real_caller = calls.Caller
+    made = client if client is not None else FakeClient(replies)
+
+    def build(meter, client=None, model=calls.MODEL, replies_dir=None):
+        return real_caller(meter, client=made, model=model, replies_dir=replies_dir)
+
+    monkeypatch.setattr(calls, "Caller", build)
+    return made
+
+
 def row(id, group, answer, text=None, base=None):
     return {"id": id, "base": base or id, "group": group, "answer": answer,
             "text": text or "text {}".format(id)}
@@ -636,13 +648,10 @@ def test_the_runner_passes_right_group_to_keep_rows(tmp_path, monkeypatch, capsy
 
     monkeypatch.setattr(run_audit, "version_a_classifier",
                         lambda path, cutoff: lambda text: results.SAFE)
-    real_caller = calls.Caller
-    monkeypatch.setattr(calls, "Caller",
-                        lambda meter, client=None, model=calls.MODEL:
-                        real_caller(meter, client=FakeClient(replies), model=model))
+    fake_caller(monkeypatch, replies)
     out_path = tmp_path / "out.json"
     run_audit.main(["--rows", str(rows_path), "--out", str(out_path),
-                    "--max-cost", "5"])
+                    "--max-cost", "5", "--replies-dir", str(tmp_path / "replies")])
     printed = capsys.readouterr().out
     assert "Kept as missed although Ambiguity said none_fit" in printed
     saved = json.loads(out_path.read_text(encoding="utf-8"))
@@ -834,3 +843,293 @@ def test_the_rounds_stop_when_nothing_is_proven():
     found = _rounds(marks, failed, ["a"])
     assert found["a"]["verdict"] == proof.NOT_PROVEN and found["a"]["round"] is None
     assert found["a"]["first"] == found["a"]["last"]
+
+
+# ---- the finished tool: halves, marks, what is judged, paying once ----------------
+
+def _runner_rows(tmp_path, rows):
+    path = tmp_path / "rows.jsonl"
+    with open(path, "w", encoding="utf-8") as handle:
+        for one in rows:
+            handle.write(json.dumps(one) + "\n")
+    return path
+
+
+def _plain_replies(verdict=None, right_group="Violence", patterns=None):
+    """A fake Claude: one verdict for every judged row, and patterns if asked for."""
+    verdict = verdict or ambiguity.CLASSIFIER_WRONG
+    patterns = patterns if patterns is not None else [
+        {"name": "n", "description": "d", "indices": [0]}]
+
+    def replies(prompt):
+        if "dataset label:" in prompt:
+            return FakeResponse(json.dumps(
+                [{"index": i, "verdict": verdict, "right_group": right_group,
+                  "reason": "r"} for i in range(prompt.count("] dataset label:"))]))
+        if "Patterns:" in prompt and "Here are" in prompt:
+            return FakeResponse(json.dumps(
+                [{"index": i, "patterns": ["n"] if i % 2 == 0 else []}
+                 for i in range(prompt.count("] row"))]))
+        if "Patterns:" in prompt:
+            return FakeResponse(json.dumps(
+                [{"name": "n", "description": "d", "merged_from": ["n"]}]))
+        return FakeResponse(json.dumps(patterns))
+
+    return replies
+
+
+def test_two_rows_with_the_same_base_land_in_the_same_half(tmp_path, monkeypatch):
+    run_audit = _load_runner()
+    rows = []
+    for i in range(12):
+        for copy in range(2):
+            rows.append({"id": "r{}-{}".format(i, copy), "base": "b{}".format(i),
+                         "prompt": "row {} copy {}".format(i, copy), "group": "Crime"})
+    rows_path = _runner_rows(tmp_path, rows)
+    fake_caller(monkeypatch, _plain_replies())
+    monkeypatch.setattr(run_audit, "version_a_classifier",
+                        lambda path, cutoff: lambda text: results.SAFE)
+    out_path = tmp_path / "out.json"
+    run_audit.main(["--rows", str(rows_path), "--out", str(out_path),
+                    "--max-cost", "5", "--replies-dir", str(tmp_path / "replies")])
+    saved = json.loads(out_path.read_text(encoding="utf-8"))
+    sides = {}
+    for row in saved[results.MISSED]["found_in"]:
+        sides.setdefault(row["id"].split("-")[0], set()).add("find")
+    for row in saved[results.MISSED]["marked"]:
+        sides.setdefault(row["id"].split("-")[0], set()).add("mark")
+    assert sides, "no rows were written down"
+    for base, where in sides.items():
+        assert len(where) == 1, "base {} is in both halves".format(base)
+
+
+def test_the_base_field_is_used_when_there_is_one(tmp_path):
+    path = _runner_rows(tmp_path, [
+        {"id": "a", "base": "shared", "prompt": "one", "group": "Crime"},
+        {"id": "b", "base": "shared", "prompt": "two", "group": "Crime"},
+        {"id": "c", "prompt": "three", "group": "Crime"}])
+    rows = results.load_rows(path)
+    assert [r["base"] for r in rows] == ["shared", "shared", "c"]
+    first, second = proof.split_halves(rows)
+    together = [half for half in (first, second)
+                if {"a", "b"} <= {r["id"] for r in half}]
+    assert len(together) == 1
+
+
+def test_the_saved_marks_match_the_proof_table(tmp_path, monkeypatch):
+    run_audit = _load_runner()
+    rows = [{"id": "r{}".format(i), "prompt": "row {}".format(i), "group": "Crime"}
+            for i in range(30)]
+    rows_path = _runner_rows(tmp_path, rows)
+    fake_caller(monkeypatch, _plain_replies())
+    monkeypatch.setattr(run_audit, "version_a_classifier",
+                        lambda path, cutoff: lambda text: results.SAFE)
+    out_path = tmp_path / "out.json"
+    run_audit.main(["--rows", str(rows_path), "--out", str(out_path),
+                    "--max-cost", "5", "--replies-dir", str(tmp_path / "replies")])
+    result = json.loads(out_path.read_text(encoding="utf-8"))[results.MISSED]
+    marked = [row for row in result["marked"] if row["patterns"] is not None]
+    assert marked, "no row was marked"
+    assert len(marked) == result["tested_on"]
+    assert sum(row["failed"] for row in marked) == result["tested_failed"]
+    for pattern in result["results"]:
+        name = pattern["name"]
+        has = [row for row in marked if name in row["patterns"]]
+        without = [row for row in marked if name not in row["patterns"]]
+        assert len(has) == pattern["first"]["with_rows"]
+        assert sum(row["failed"] for row in has) == pattern["first"]["with_failed"]
+        assert len(without) == pattern["first"]["without_rows"]
+        assert sum(row["failed"] for row in without) == \
+            pattern["first"]["without_failed"]
+
+
+def test_the_saved_marks_hold_no_prompt_text(tmp_path, monkeypatch):
+    run_audit = _load_runner()
+    rows = [{"id": "r{}".format(i), "prompt": "secret words {}".format(i),
+             "group": "Crime"} for i in range(6)]
+    rows_path = _runner_rows(tmp_path, rows)
+    fake_caller(monkeypatch, _plain_replies())
+    monkeypatch.setattr(run_audit, "version_a_classifier",
+                        lambda path, cutoff: lambda text: results.SAFE)
+    out_path = tmp_path / "out.json"
+    run_audit.main(["--rows", str(rows_path), "--out", str(out_path),
+                    "--max-cost", "5", "--replies-dir", str(tmp_path / "replies")])
+    result = json.loads(out_path.read_text(encoding="utf-8"))[results.MISSED]
+    for row in result["found_in"] + result["marked"]:
+        assert set(row) <= {"key", "id", "patterns", "failed"}
+        assert "secret words" not in json.dumps(row)
+
+
+def test_a_wrong_harm_row_is_never_judged_and_is_still_kept(tmp_path, monkeypatch):
+    run_audit = _load_runner()
+    rows = [{"id": "harm", "prompt": "wrong harm row", "group": "Crime"},
+            {"id": "miss", "prompt": "missed row", "group": "Crime"}]
+    rows_path = _runner_rows(tmp_path, rows)
+    client = fake_caller(monkeypatch, _plain_replies())
+    monkeypatch.setattr(
+        run_audit, "version_a_classifier",
+        lambda path, cutoff: lambda text: "Violence" if "wrong harm" in text
+        else results.SAFE)
+    out_path = tmp_path / "out.json"
+    run_audit.main(["--rows", str(rows_path), "--out", str(out_path),
+                    "--max-cost", "5", "--replies-dir", str(tmp_path / "replies")])
+    judged_prompts = [p for p in client.prompts if "dataset label:" in p]
+    assert judged_prompts, "Ambiguity was never called"
+    assert "wrong harm row" not in "\n".join(judged_prompts)
+    saved = json.loads(out_path.read_text(encoding="utf-8"))
+    assert saved["skipped_wrong_harm"] == 1
+    assert [v["id"] for v in saved["verdicts"]] == ["miss"]
+    assert saved["left_out"] == []
+
+
+def test_ambiguity_is_given_all_ten_groups_even_with_two_in_the_rows(
+        tmp_path, monkeypatch):
+    run_audit = _load_runner()
+    rows = [{"id": "a", "prompt": "one", "group": "Crime"},
+            {"id": "b", "prompt": "two", "group": results.SAFE}]
+    rows_path = _runner_rows(tmp_path, rows)
+    client = fake_caller(monkeypatch, _plain_replies())
+    monkeypatch.setattr(run_audit, "version_a_classifier",
+                        lambda path, cutoff: lambda text: results.SAFE
+                        if "one" in text else "Crime")
+    out_path = tmp_path / "out.json"
+    run_audit.main(["--rows", str(rows_path), "--out", str(out_path),
+                    "--max-cost", "5", "--replies-dir", str(tmp_path / "replies")])
+    judged = [p for p in client.prompts if "dataset label:" in p][0]
+    for name in groups_module.NAMES:
+        assert "{}: ".format(name) in judged
+    assert json.loads(out_path.read_text(encoding="utf-8"))["groups"] == \
+        list(groups_module.NAMES)
+
+
+def test_a_run_that_crashes_halfway_reuses_the_replies_it_paid_for(
+        tmp_path, monkeypatch):
+    run_audit = _load_runner()
+    rows = [{"id": "r{}".format(i), "prompt": "row {}".format(i), "group": "Crime"}
+            for i in range(24)]
+    rows_path = _runner_rows(tmp_path, rows)
+    replies_dir = tmp_path / "replies"
+
+    class Crash(Exception):
+        pass
+
+    answer = _plain_replies()
+    state = {"calls": 0, "stop_after": None}
+
+    def crashing(prompt):
+        state["calls"] += 1
+        if state["stop_after"] is not None and state["calls"] > state["stop_after"]:
+            raise Crash("the laptop was shut down")
+        return answer(prompt)
+
+    monkeypatch.setattr(run_audit, "version_a_classifier",
+                        lambda path, cutoff: lambda text: results.SAFE)
+    arguments = ["--rows", str(rows_path), "--max-cost", "5",
+                 "--replies-dir", str(replies_dir)]
+
+    # A run that never crashes, with its own folder of replies.
+    whole = tmp_path / "whole.json"
+    fake_caller(monkeypatch, crashing)
+    run_audit.main(arguments + ["--out", str(whole)])
+    paid_for = state["calls"]
+    assert paid_for > 2
+
+    # The same run again, stopped partway, then started again.
+    for name in list(replies_dir.iterdir()):
+        name.unlink()
+    state["calls"] = 0
+    state["stop_after"] = 2
+    fake_caller(monkeypatch, crashing)
+    with pytest.raises(Crash):
+        run_audit.main(arguments + ["--out", str(tmp_path / "half.json")])
+    saved_replies = len(list(replies_dir.iterdir()))
+    assert saved_replies == 2
+
+    state["calls"] = 0
+    state["stop_after"] = None
+    again = tmp_path / "again.json"
+    fake_caller(monkeypatch, crashing)
+    run_audit.main(arguments + ["--out", str(again)])
+
+    first = json.loads(whole.read_text(encoding="utf-8"))
+    second = json.loads(again.read_text(encoding="utf-8"))
+    assert second["reused_replies"] == saved_replies
+    assert state["calls"] == paid_for - saved_replies
+    for key in (results.MISSED, results.FALSE_ALARM, "verdicts", "outcomes",
+                "left_out", "kept_as_missed", "skipped_wrong_harm"):
+        assert second[key] == first[key], key
+
+
+def test_a_saved_reply_is_named_by_the_call_and_holds_what_came_back(tmp_path):
+    caller = calls.Caller(calls.Meter(5.0),
+                          client=FakeClient(lambda prompt: FakeResponse("[]")),
+                          replies_dir=tmp_path)
+    assert caller.ask("system", "prompt one") == "[]"
+    name = caller.reply_name("system", "prompt one")
+    saved = json.loads((tmp_path / name).read_text(encoding="utf-8"))
+    assert saved == {"text": "[]", "stop_reason": "end_turn", "model": calls.MODEL,
+                     "input_tokens": 1000, "output_tokens": 500}
+    assert caller.reply_name("system", "prompt two") != name
+    assert caller.meter.calls == 1 and caller.meter.reused == 0
+
+
+def test_a_reply_already_written_down_costs_nothing(tmp_path):
+    def once(prompt):
+        once.sent += 1
+        return FakeResponse("[]")
+    once.sent = 0
+
+    first = calls.Caller(calls.Meter(5.0), client=FakeClient(once),
+                         replies_dir=tmp_path)
+    first.ask("system", "prompt")
+    paid = first.meter.cost
+    assert once.sent == 1 and paid > 0
+
+    second = calls.Caller(calls.Meter(5.0), client=FakeClient(once),
+                          replies_dir=tmp_path)
+    assert second.ask("system", "prompt") == "[]"
+    assert once.sent == 1  # the API was not asked again
+    assert second.meter.cost == 0.0 and second.meter.calls == 0
+    assert second.meter.reused == 1
+
+
+def test_a_saved_refusal_is_still_a_refusal(tmp_path):
+    client = FakeClient(lambda prompt: FakeResponse("", stop_reason="refusal"))
+    caller = calls.Caller(calls.Meter(5.0), client=client, replies_dir=tmp_path)
+    with pytest.raises(calls.Refused):
+        caller.ask("system", "prompt")
+    again = calls.Caller(calls.Meter(5.0), client=FakeClient(
+        lambda prompt: FakeResponse("[]")), replies_dir=tmp_path)
+    with pytest.raises(calls.Refused):
+        again.ask("system", "prompt")
+    assert again.meter.reused == 1 and again.meter.calls == 0
+
+
+def test_without_a_folder_nothing_is_written_down(tmp_path):
+    caller = calls.Caller(calls.Meter(5.0),
+                          client=FakeClient(lambda prompt: FakeResponse("[]")))
+    caller.ask("system", "prompt")
+    assert list(tmp_path.iterdir()) == []
+    assert caller.meter.calls == 1 and caller.meter.reused == 0
+
+
+def test_dry_run_makes_no_call(tmp_path, monkeypatch, capsys):
+    run_audit = _load_runner()
+    rows = [{"id": "r{}".format(i), "prompt": "row {} text".format(i),
+             "group": "Crime" if i % 2 else results.SAFE} for i in range(10)]
+    rows_path = _runner_rows(tmp_path, rows)
+
+    def never(prompt):
+        raise AssertionError("a dry run must not call Claude")
+
+    fake_caller(monkeypatch, never)
+    monkeypatch.setattr(run_audit, "version_a_classifier",
+                        lambda path, cutoff: lambda text: results.SAFE)
+    run_audit.main(["--rows", str(rows_path), "--out", str(tmp_path / "out.json"),
+                    "--dry-run"])
+    printed = capsys.readouterr().out
+    assert "Dry run: no Claude call is made." in printed
+    assert "to Ambiguity" in printed and "to find patterns" in printed
+    assert "to mark patterns" in printed
+    assert "characters" in printed
+    assert not (tmp_path / "out.json").exists()

@@ -159,6 +159,38 @@ def prove_rounds(marks, failed, patterns):
     return report
 
 
+def _row_name(row):
+    """A row as it is written down in the result: its key and id, never its text."""
+    return {"key": row.get("key"), "id": row.get("id")}
+
+
+def found_in(find_rows, patterns):
+    """Which patterns were found in each row Density looked at.
+
+    A pattern carries the row numbers it was found in, and merging keeps them, so this
+    is a record of what the model pointed at, not a second marking pass.
+    """
+    out = []
+    for index, row in enumerate(find_rows):
+        names = sorted(pattern["name"] for pattern in patterns
+                       if index in pattern.get("indices", []))
+        found = _row_name(row)
+        found["patterns"] = names
+        out.append(found)
+    return out
+
+
+def marked_rows(shuffled, marks, failed):
+    """Every test row as it was marked: its patterns, or null when it was left out."""
+    out = []
+    for row, mark, did_fail in zip(shuffled, marks, failed):
+        marked = _row_name(row)
+        marked["patterns"] = list(mark) if mark is not None else None
+        marked["failed"] = bool(did_fail)
+        out.append(marked)
+    return out
+
+
 def prove(caller, find_rows, test_rows, outcome, batch_size=20, seed=SEED):
     """Find patterns on find_rows, then test them on the test_rows that could fail.
 
@@ -180,6 +212,8 @@ def prove(caller, find_rows, test_rows, outcome, batch_size=20, seed=SEED):
     rounds = prove_rounds([marks[i] for i in kept], [failed[i] for i in kept], patterns)
     return {
         "patterns": patterns,
+        "found_in": found_in(find_rows, patterns),
+        "marked": marked_rows(shuffled, marks, failed),
         "patterns_found": len(found),
         "patterns_kept": len(patterns),
         "found_on": len(find_rows),

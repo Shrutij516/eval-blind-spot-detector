@@ -8,8 +8,13 @@ Rules kept here, so every module follows them:
 - Spending is metered and a limit stops the run.
 - A network error is retried a few times, so one dropped connection does not throw
   away a run that has already been paid for.
+- Every reply is written down the moment it arrives, under a name taken from the call
+  itself. A run that is started again reuses those replies instead of paying for them a
+  second time. Only run_audit.py switches this on.
 """
+import hashlib
 import json
+import os
 import re
 import time
 
@@ -49,6 +54,7 @@ class Meter(object):
         self.cost = spent
         self.calls = 0
         self.fallbacks = 0  # answers that came from a server-side fallback model
+        self.reused = 0  # replies read back from the folder, at no cost
 
     def add(self, usage):
         self.calls += 1
@@ -63,7 +69,7 @@ class Meter(object):
 class Caller(object):
     """One Claude client plus a meter. Only this class talks to the API."""
 
-    def __init__(self, meter, client=None, model=MODEL):
+    def __init__(self, meter, client=None, model=MODEL, replies_dir=None):
         if client is None:
             import anthropic
             client = anthropic.Anthropic()
@@ -71,6 +77,45 @@ class Caller(object):
         self.meter = meter
         self.model = model
         self.network_errors = 0
+        self.replies_dir = replies_dir
+
+    def reply_name(self, system, prompt):
+        """The file name for one call: a hash of everything that decides the answer."""
+        shape = json.dumps([self.model, EFFORT, MAX_TOKENS, system, prompt],
+                           ensure_ascii=False, sort_keys=True)
+        digest = hashlib.sha256(shape.encode("utf-8")).hexdigest()
+        return "{}.json".format(digest)
+
+    def _reply_path(self, system, prompt):
+        if self.replies_dir is None:
+            return None
+        return os.path.join(str(self.replies_dir), self.reply_name(system, prompt))
+
+    def _saved_reply(self, system, prompt):
+        """A reply written down earlier for this exact call, or None."""
+        path = self._reply_path(system, prompt)
+        if path is None or not os.path.exists(path):
+            return None
+        try:
+            with open(path, encoding="utf-8") as handle:
+                saved = json.load(handle)
+        except ValueError:
+            return None  # a half-written file is no reply at all
+        if all(field in saved for field in ("text", "stop_reason", "model")):
+            return saved
+        return None
+
+    def _write_reply(self, system, prompt, answer):
+        path = self._reply_path(system, prompt)
+        if path is None:
+            return
+        folder = os.path.dirname(path)
+        if folder and not os.path.isdir(folder):
+            os.makedirs(folder)
+        temporary = path + ".part"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(answer, handle, ensure_ascii=False, indent=2)
+        os.replace(temporary, path)  # so a crash never leaves half a reply behind
 
     def _create(self, system, prompt):
         """One API call, retried on a network error. Anything else is raised at once."""
@@ -97,21 +142,37 @@ class Caller(object):
                 wait *= 2
 
     def ask(self, system, prompt):
-        """Send one prompt. Returns the text, or raises Cut or Refused."""
-        self.meter.check()
-        response = self._create(system, prompt)
-        self.meter.add(response.usage)
-        if getattr(response, "model", self.model) != self.model:
-            self.meter.fallbacks += 1
-        if response.stop_reason == "refusal":
+        """Send one prompt. Returns the text, or raises Cut or Refused.
+
+        A reply already written down for this exact call is used as it is, without a
+        call and without a cost.
+        """
+        answer = self._saved_reply(system, prompt)
+        if answer is None:
+            self.meter.check()
+            response = self._create(system, prompt)
+            self.meter.add(response.usage)
+            answer = {
+                "text": "".join(block.text for block in (response.content or [])
+                                if getattr(block, "type", None) == "text"),
+                "stop_reason": response.stop_reason,
+                "model": getattr(response, "model", self.model),
+                "input_tokens": response.usage.input_tokens,
+                "output_tokens": response.usage.output_tokens,
+            }
+            self._write_reply(system, prompt, answer)
+            if answer["model"] != self.model:
+                self.meter.fallbacks += 1
+        else:
+            self.meter.reused += 1
+        if answer["stop_reason"] == "refusal":
             raise Refused("the safety filter refused the batch")
-        text = "".join(block.text for block in (response.content or [])
-                       if getattr(block, "type", None) == "text")
-        if response.stop_reason == "max_tokens":
+        if answer["stop_reason"] == "max_tokens":
             raise Cut("the reply was cut off at max_tokens")
-        if not text.strip():
-            raise Cut("the reply held no text (stop_reason={})".format(response.stop_reason))
-        return text
+        if not answer["text"].strip():
+            raise Cut("the reply held no text (stop_reason={})".format(
+                answer["stop_reason"]))
+        return answer["text"]
 
 
 def _is_network_error(error):

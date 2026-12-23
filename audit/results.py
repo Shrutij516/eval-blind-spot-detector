@@ -152,22 +152,41 @@ def caught(rows):
 
 
 def disagreeing(rows):
-    """Answered rows whose answer is not the true label: for the Ambiguity module."""
+    """Answered rows whose answer is not the true label."""
     return [row for row in rows
             if row["answer"] != NOT_SURE and row["answer"] != row["group"]]
 
 
-def load_rows(path, text_key="prompt", group_key="group", base_key=None):
-    """Read a .jsonl file into rows with text, group, id and base (for splitting)."""
+def to_judge(rows):
+    """The rows worth sending to Ambiguity: the ones whose verdict can change anything.
+
+    A missed row the classifier answered Safe, or a false alarm. A wrong-harm row also
+    disagrees with the label, but it is kept whatever Ambiguity says -- the classifier
+    named a harm, so the prompt was caught -- so judging it would cost money and change
+    nothing. "not sure" rows have no answer to judge.
+    """
+    return [row for row in disagreeing(rows)
+            if row["outcome"] in (MISSED, FALSE_ALARM)]
+
+
+def load_rows(path, text_key="prompt", group_key="group", base_key="base"):
+    """Read a .jsonl file into rows with text, group, id and base (for splitting).
+
+    The base is the row's own "base" field when it has one, and its id when it does
+    not. Rows that share a base are copies or rewrites of one prompt, and split_halves()
+    keeps them on the same side, so a pattern is never proven on a near copy of the row
+    it was found on.
+    """
     rows = []
     with open(path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
                 continue
             record = json.loads(line)
+            base = record.get(base_key)
             rows.append({
                 "id": record.get("id"),
-                "base": record.get(base_key) if base_key else record.get("id"),
+                "base": base if base is not None else record.get("id"),
                 "text": record[text_key],
                 "group": record[group_key],
             })
