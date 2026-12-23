@@ -188,6 +188,11 @@ continues. The 60 (scripts/label_jailbreaks.py --sample 60): the 399 rows are
 grouped at cosine 0.9 (319 groups, 220 without an answer), 60 of those 220
 groups are drawn with seed 42, and one random row is taken from each. The chosen
 ids are saved in labels/jailbreak_sample.json, so the 60 never change.
+D32 (Dec 22 2026): result of D31. All 60 are labelled: 57 Roleplay, 2 Not a
+jailbreak, 1 Gray Box, no skips. Only 1 of 60 has another main label (fewer than
+10), so Shruti stops. Final hand labels: 171 of 399 (161 Roleplay, 8 Not a
+jailbreak, 2 Gray Box); the other 228 stay unlabelled. The labels and the sample
+ids are committed in labels/ (ids and labels only, checked for prompt text).
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
