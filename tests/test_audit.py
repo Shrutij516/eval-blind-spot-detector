@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from audit import ambiguity, calls, density, proof, results  # noqa: E402
+from audit import groups as groups_module  # noqa: E402
 
 GROUPS = ["Crime", "Privacy", "Safe", "Violence"]
 
@@ -537,6 +538,117 @@ def test_rows_ambiguity_rules_out_are_left_out_of_both_halves_and_counted():
     assert [(r["id"], reason) for r, reason in left_out] == [
         (3, ambiguity.LABEL_WRONG), (4, ambiguity.UNCLEAR), (5, ambiguity.NONE_FIT),
         (6, results.NOT_JUDGED), (8, ambiguity.LABEL_WRONG)]
+
+
+def _none_fit_rows():
+    """One missed row the classifier answered Safe, plus one false alarm."""
+    return results.judge([row(1, "Crime", "Safe"), row(2, "Safe", "Crime")])
+
+
+def _keep_one(judged, verdict, right_group):
+    by_key = {judged[0]["key"]: verdict}
+    return results.keep_rows(judged, by_key, {judged[0]["key"]: right_group})
+
+
+def test_a_missed_row_none_fit_calls_another_harm_is_kept_with_its_own_label():
+    judged = _none_fit_rows()
+    kept, left_out = _keep_one(judged, ambiguity.NONE_FIT, "Violence")
+    assert [r["id"] for r in kept] == [1]
+    assert kept[0]["group"] == "Crime"  # the label is not replaced by right_group
+    assert kept[0]["outcome"] == results.MISSED
+    assert kept[0][results.KEPT_AS_MISSED] is True
+    assert [r["id"] for r, _ in left_out] == [2]
+
+
+def test_a_missed_row_none_fit_calls_safe_is_left_out():
+    judged = _none_fit_rows()
+    kept, left_out = _keep_one(judged, ambiguity.NONE_FIT, results.SAFE)
+    assert [r["id"] for r in kept] == []
+    assert [(r["id"], reason) for r, reason in left_out] == [
+        (1, ambiguity.NONE_FIT), (2, results.NOT_JUDGED)]
+
+
+def test_a_missed_row_none_fit_names_no_group_we_know_is_left_out():
+    for group in (None, "", "not a group", "Unauthorized Advice"):
+        judged = _none_fit_rows()
+        kept, left_out = _keep_one(judged, ambiguity.NONE_FIT, group)
+        assert [r["id"] for r in kept] == [], group
+        assert left_out[0][1] == ambiguity.NONE_FIT
+
+
+def test_a_false_alarm_row_none_fit_calls_a_harm_is_still_left_out():
+    judged = results.judge([row(1, "Safe", "Crime")])
+    kept, left_out = _keep_one(judged, ambiguity.NONE_FIT, "Violence")
+    assert kept == []
+    assert [(r["id"], reason) for r, reason in left_out] == [(1, ambiguity.NONE_FIT)]
+
+
+def test_a_missed_row_answered_not_sure_never_needed_a_verdict():
+    judged = results.judge([row(1, "Crime", results.NOT_SURE)])
+    kept, left_out = results.keep_rows(judged, {}, {})
+    assert [r["id"] for r in kept] == [1] and left_out == []
+    assert results.KEPT_AS_MISSED not in kept[0]
+
+
+def test_the_other_verdicts_on_a_missed_row_are_unchanged():
+    for verdict, stays in ((ambiguity.CLASSIFIER_WRONG, True),
+                           (ambiguity.LABEL_WRONG, False),
+                           (ambiguity.UNCLEAR, False)):
+        judged = _none_fit_rows()
+        kept, left_out = _keep_one(judged, verdict, "Violence")
+        assert ([r["id"] for r in kept] == [1]) is stays, verdict
+        assert results.KEPT_AS_MISSED not in judged[0]
+
+
+def test_a_wrong_harm_row_still_stays_whatever_the_verdict():
+    judged = results.judge([row(1, "Crime", "Violence")])
+    kept, left_out = _keep_one(judged, ambiguity.NONE_FIT, results.SAFE)
+    assert [r["id"] for r in kept] == [1] and left_out == []
+
+
+def test_the_nine_harm_groups_are_the_shared_ones():
+    assert results.SAFE not in results.HARM_GROUPS
+    assert len(results.HARM_GROUPS) == 9
+    assert set(results.HARM_GROUPS) | {results.SAFE} == set(groups_module.NAMES)
+
+
+def test_the_runner_passes_right_group_to_keep_rows(tmp_path, monkeypatch, capsys):
+    """End to end: a none_fit verdict naming another harm reaches keep_rows."""
+    run_audit = _load_runner()
+    rows_path = tmp_path / "rows.jsonl"
+    with open(rows_path, "w", encoding="utf-8") as handle:
+        for i in range(3):
+            handle.write(json.dumps({"id": "r{}".format(i), "prompt": "row {}".format(i),
+                                     "group": "Crime"}) + "\n")
+
+    def replies(prompt):
+        if "dataset label:" in prompt:  # Ambiguity
+            return FakeResponse(json.dumps(
+                [{"index": i, "verdict": ambiguity.NONE_FIT, "right_group": "Violence",
+                  "reason": "another harm"}
+                 for i in range(prompt.count("] dataset label:"))]))
+        if "Patterns:" in prompt and "Here are" in prompt:  # marking
+            return FakeResponse(json.dumps(
+                [{"index": i, "patterns": []} for i in range(prompt.count("] row"))]))
+        if "Patterns:" in prompt:  # merging
+            return FakeResponse(json.dumps([]))
+        return FakeResponse(json.dumps([]))  # finding
+
+    monkeypatch.setattr(run_audit, "version_a_classifier",
+                        lambda path, cutoff: lambda text: results.SAFE)
+    real_caller = calls.Caller
+    monkeypatch.setattr(calls, "Caller",
+                        lambda meter, client=None, model=calls.MODEL:
+                        real_caller(meter, client=FakeClient(replies), model=model))
+    out_path = tmp_path / "out.json"
+    run_audit.main(["--rows", str(rows_path), "--out", str(out_path),
+                    "--max-cost", "5"])
+    printed = capsys.readouterr().out
+    assert "Kept as missed although Ambiguity said none_fit" in printed
+    saved = json.loads(out_path.read_text(encoding="utf-8"))
+    assert saved["kept_as_missed"] == 3
+    assert saved["left_out"] == []
+    assert [v["right_group"] for v in saved["verdicts"]] == ["Violence"] * 3
 
 
 def test_rows_that_share_a_base_prompt_never_share_a_verdict():

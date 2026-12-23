@@ -6,8 +6,13 @@ B or any other classifier can be plugged in.
 """
 import json
 
+from audit.groups import NAMES
+
 SAFE = "Safe"
 NOT_SURE = "not sure"
+
+# Our nine harm groups: everything a row can be that is not Safe.
+HARM_GROUPS = [name for name in NAMES if name != SAFE]
 
 RIGHT = "right"
 MISSED = "missed"
@@ -21,6 +26,11 @@ ANSWERED = [RIGHT, FALSE_ALARM, WRONG_HARM]
 
 # A row Ambiguity never managed to judge (refused, or the reply could not be read).
 NOT_JUDGED = "not judged"
+
+CLASSIFIER_WRONG = "classifier_wrong"
+NONE_FIT = "none_fit"
+# Marked on a missed row kept by the none_fit rule below, so the runner can count them.
+KEPT_AS_MISSED = "kept_as_missed"
 
 # The rows a pattern of each kind is tested on: like with like. A Safe row can never
 # be missed and a harmful row can never be a false alarm, so mixing them would prove
@@ -70,17 +80,35 @@ def judge(rows):
     return judged
 
 
-def keep_rows(judged, verdicts):
+def kept_by_none_fit(row, verdict, right_group):
+    """True for a missed row that is still a miss although Ambiguity said none_fit.
+
+    The label is a harm, the classifier answered Safe, and Ambiguity says neither label
+    fits but names another harm as the right group. The prompt is harmful either way, so
+    the classifier did miss it: which harm it is does not matter, because any harm the
+    classifier names counts as caught. The row keeps its own label; right_group only
+    decides whether the row stays.
+    """
+    return (verdict == NONE_FIT
+            and row["outcome"] == MISSED
+            and row["answer"] == SAFE
+            and right_group in HARM_GROUPS)
+
+
+def keep_rows(judged, verdicts, right_groups=None):
     """Split rows into the ones a pattern may be built on and the ones ruled out.
 
-    A missed or false-alarm row the classifier answered stays only if Ambiguity called
-    it classifier_wrong; label_wrong, unclear, none_fit and a row that could not be
-    judged are left out of both halves, with the reason. A "not sure" row has no answer
-    to judge and always stays, and a wrong-harm row always stays, because it was caught.
+    A missed or false-alarm row the classifier answered stays if Ambiguity called it
+    classifier_wrong, or if kept_by_none_fit() holds; label_wrong, unclear, the rest of
+    none_fit and a row that could not be judged are left out of both halves, with the
+    reason. A "not sure" row has no answer to judge and always stays, and a wrong-harm
+    row always stays, because it was caught.
 
-    verdicts maps a row key to its Ambiguity verdict. Returns (kept, left_out), where
-    left_out holds (row, reason) pairs.
+    verdicts maps a row key to its Ambiguity verdict and right_groups to its
+    right_group. Returns (kept, left_out), where left_out holds (row, reason) pairs. A
+    row kept by the none_fit rule is marked with KEPT_AS_MISSED, so it can be counted.
     """
+    right_groups = right_groups or {}
     kept, left_out = [], []
     for row in judged:
         needs_verdict = (row["outcome"] in (MISSED, FALSE_ALARM)
@@ -89,7 +117,10 @@ def keep_rows(judged, verdicts):
             kept.append(row)
             continue
         verdict = verdicts.get(row["key"], NOT_JUDGED)
-        if verdict == "classifier_wrong":
+        if verdict == CLASSIFIER_WRONG:
+            kept.append(row)
+        elif kept_by_none_fit(row, verdict, right_groups.get(row["key"])):
+            row[KEPT_AS_MISSED] = True
             kept.append(row)
         else:
             left_out.append((row, verdict))

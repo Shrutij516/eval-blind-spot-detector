@@ -154,10 +154,11 @@ def main(argv=None):
         disagreeing = results.disagreeing(judged)
         verdicts, excluded = ambiguity.adjudicate(
             caller, disagreeing, groups, args.batch_size)
-        by_key = {}
+        by_key, right_groups = {}, {}
         for row, answer in zip(disagreeing, verdicts):
             if answer is not None:
                 by_key[row["key"]] = answer["verdict"]
+                right_groups[row["key"]] = answer["right_group"]
                 out["verdicts"].append(dict(answer, key=row["key"], id=row["id"],
                                             group=row["group"], answer=row["answer"]))
         print("Ambiguity: {} answered rows disagree with the label, {} excluded".format(
@@ -165,8 +166,12 @@ def main(argv=None):
         print_table("Verdicts", results.counts(out["verdicts"], "verdict"))
         print()
 
-        kept, left_out = results.keep_rows(judged, by_key)
+        kept, left_out = results.keep_rows(judged, by_key, right_groups)
         out["left_out"] = [(row["key"], reason) for row, reason in left_out]
+        out["kept_as_missed"] = sum(
+            1 for row in kept if row.get(results.KEPT_AS_MISSED))
+        print("Kept as missed although Ambiguity said none_fit, because it named "
+              "another harm: {}".format(out["kept_as_missed"]))
         print("Left out of both halves, as the label may be the wrong one: {}".format(
             len(left_out)))
         print_table("Why", results.counts(

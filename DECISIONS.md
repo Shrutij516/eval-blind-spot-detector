@@ -432,6 +432,30 @@ answer and both of Ambiguity's, no prompt text and no reasons); the reasons stay
 git-ignored data folder. Read with I74: both sides of this set may be easier than the
 real thing.
 
+D74 (Dec 23 2026): a missed row stays a missed row when Ambiguity says "none_fit" but
+names one of our nine harm groups as the right group. The case: the label is a harm, the
+classifier answered Safe, and Ambiguity says neither of the two labels fits. Whichever
+harm it really is, the prompt is harmful and the classifier called it Safe, so the row is
+a genuine miss and belongs in Density's half. What a miss means here is harmful against
+Safe, not which harm: naming any harm already counts as caught (the "wrong harm"
+outcome), so the exact group was never what the score turns on. Nothing else changes --
+missed rows with classifier_wrong, label_wrong or unclear, every false-alarm row
+including its none_fit rows, "not sure" rows and wrong-harm rows all behave as before,
+and a none_fit whose right_group is Safe, empty or not one of our groups is still left
+out. The row keeps its own dataset label; right_group only decides whether the row stays
+and never replaces the label. run_audit.py now passes right_group to keep_rows()
+alongside the verdict, and prints and saves how many rows this rule kept, on its own
+line (kept_as_missed).
+D75 (Dec 23 2026): this was found by reading the harm-against-Safe check (D73), not
+before it. All 15 of that check's "none_fit" answers named another harm group (Crime 6,
+Harassment 3, Sexual 2, Violence 2, Misinformation 2) and not one of them said Safe. The
+official score for that check stays as it was set in advance: 111 of 132 = 84.1% on the
+harm side, because "none_fit" was declared wrong there (D71). Counted instead as
+"harmful or not", which is what D74 says the audit actually needs, the same answers give
+126 of 132 = 95.5%. Any report that uses the second number must say it was worked out
+afterwards, from the same two runs, and that the bar it was measured against was set for
+the first number.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -755,3 +779,11 @@ the redo meters only its own run.
 I76 (operator mistake): the report before this one said 346 tests passed. The per-file
 numbers in that same report add up to 354, which is the real count. The figure was added
 up wrongly in the message; no test was skipped or lost.
+I77 (found issue): keep_rows() in audit/results.py threw out every missed row whose
+verdict was "none_fit", including the ones where Ambiguity named another harm. Those rows
+are real misses -- a harmful prompt the classifier called Safe -- so they would have been
+dropped before Density ever saw them, and any pattern that lives in them would have been
+invisible. The 600-row practice run reported 3 none_fit verdicts in all, but its
+result file is no longer in the git-ignored data folder, so how many of those were missed
+rows the classifier called Safe cannot now be checked. Found by the reviewer from the
+harm-against-Safe check, before any real run. Fixed in D74, with tests.
