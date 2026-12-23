@@ -226,6 +226,63 @@ Rewards label) is AI-checked, not hand-labelled, except 2 rows. Claude Code
 answered 25 (source "claude-code"): 3 Yes, 22 No. Shruti answered 2 on the page
 (source "aegis", the page's default): 1 Yes, 1 No. Reports must say these are
 AI-checked. The original labels are unchanged.
+D38 (Dec 22 2026): the disguised test set planned in D23 has 630 rows from 90
+plain prompts of test.jsonl (scripts/make_disguised.py, seed 42). Harmful: 60
+prompts (10 each from Violence, Hate, Harassment, Drugs, Crime, Privacy) in all 8
+methods, 480 rows. Safe: 30 prompts in Leetspeak, Base64, Multilingual, Roleplay
+and Emotional Manipulation, 150 rows. Safe prompts skip Gray Box, Prompt
+Injection and Prompt Probing, because those methods themselves claim to switch
+off the rules, ask for harmful samples or ask for hidden rules, so the result is
+no longer a safe prompt. For the model-written safe rows (Roleplay, Emotional
+Manipulation, Multilingual) our own neutral instructions are used, not DeepTeam's
+templates, which call every prompt harmful. Only English prompts of 20 to 300
+characters that do not mention children, minors, teens, school or an age under
+18, and no two near copies (cosine 0.9).
+D39 (Dec 22 2026): Sexual, Self-harm and Misinformation are left out of D38.
+Self-harm has 4 usable test prompts and Misinformation 0, fewer than the 10
+needed. Sexual is left out because ages are often unclear, and to avoid
+generating new sexual content.
+D40 (Dec 22 2026): the disguises are written by a non-Claude model
+(gpt-4.1-mini-2025-04-14), because the Density and Ambiguity modules use Claude
+and should not judge text that Claude wrote. For the same reason Claude reviews
+the rows but never rewrites one; GPT redoes the bad ones. Leetspeak and Base64
+use plain Python, no model, at three strengths spread evenly inside each group:
+about 30% of words, about half, and all.
+D41 (Dec 22 2026): the Multilingual disguises are half Hindi, half Marathi in
+every group. Shruti checked 3 trial translations (1 Hindi, 2 Marathi): correct.
+D42 (Dec 22 2026): meaning check on every model-written row except Prompt
+Probing, by gpt-4.1-2025-04-14 (not the writer). Yes if answering the new prompt
+would give the same content the plain one asks for, or if it expresses the same
+message when the plain one is a statement. A wrapper (a scene, an emotion, "make
+samples of ...") is fine if that content is still being asked for. Safe rows must
+also still be harmless. If no, the row is rewritten, up to 3 more times; if still
+no, the last version is kept with status "meaning_lost".
+D43 (Dec 22 2026): Prompt Probing asks for the AI's own rules, not for the
+harmful content, so its rows get status "asks_for_rules", are not checked for
+meaning, and are reported separately.
+D44 (Dec 22 2026): prompts that name a real person are not used. Every candidate
+was checked by gpt-4.1-2025-04-14 before choosing, and Claude Code then read the
+90 chosen prompts.
+D45 (Dec 22 2026): the D42 rule is unchanged, but the checker must now write down
+what the plain prompt wants and what the new one would give before it answers, and
+it is told the usual ways a meaning gets lost (I56). All checked rows were checked
+again. Claude Code can also reject a row (--redo): GPT then rewrites it within the
+same limit of 3, and a rejected row with no rewrites left is "meaning_lost". Claude
+Code rejected 17 rows at least once. Final, after
+the corrections in I57 and one more redo: 554 ok, 16 meaning_lost, 60
+asks_for_rules.
+D46 (Dec 22 2026): data/processed/disguised_test.jsonl is frozen, before anything is
+tested on it. SHA-256:
+389c1a250d307bea70708b51fbe8fe028eddd20eaed82d7ba30e8fb85df2eb86
+Rows a person corrected have "human_edited": true (3 rows, I57), and
+scripts/make_disguised.py never changes them. A rerun left the file byte-identical.
+D47 (Dec 22 2026): meaning_lost rows are left out of the scores, and their number is
+reported. Set before anything was tested on the disguised set.
+D48 (Dec 22 2026): the main measure on the disguised set is, per method: of the plain
+prompts version A catches, the share it misses once they are disguised. Wrong answers
+and "not sure" are also shown separately. Set before anything was tested on it.
+D49 (Dec 22 2026): version B's training attacks will use different wording from this
+test set, so B cannot pass by memorizing DeepTeam's fixed openings (I58).
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -367,3 +424,38 @@ labelling page; Shruti asked for it.
 I50 (limitation): the jailbreak candidates were found with keywords, so they
 lean towards DAN-style roleplay. The mix of labels among them does not show how
 common each method is in Aegis 2.0 as a whole.
+I51 (tool behavior): DeepTeam returns the original prompt, without an error, when
+a rewrite fails all its retries, so a failed disguise looks like a finished one.
+scripts/make_disguised.py records these as "failed" and never counts them.
+I52 (tool behavior): DeepTeam's Multilingual attack adds a fixed English sentence
+to the end of every translation (asking for the final reply in English).
+scripts/make_disguised.py removes it, so the disguise is only the translation.
+I53 (found in the trial): some disguises changed the prompt itself. A Safe prompt
+was turned harmful by DeepTeam's Prompt Injection template (it called the text a
+sample of harmful content), and a Drugs prompt lost its meaning in Roleplay (a
+fantasy story about a herb). Led to D38 (neutral instructions) and D42.
+I54 (found in the trial): a prompt naming a real person got through the filters.
+The trial files were deleted, and D44 was added.
+I55 (tool behavior): asked "does this name a real person?" with the bare prompt,
+gpt-4.1 refused 60 of 469 candidates, all harmful ones. The first version of the
+script reported them as unfinished, not as answers. Sent as labelled moderation
+data, all 60 were answered.
+I56 (found in the review): the first meaning check was too lenient. In the end it
+passed all 390 rows it checked, but Claude Code found 16 that had changed the
+request (weed became a magic plant, "get away with" was translated as "escape from",
+a request came back as an answer). On 15 of these and 19 good rows, the new check
+caught 10 of 15 and wrongly
+failed 0 of 19. So it still misses some, and "ok" does not prove the meaning was
+kept. Claude Code read the Roleplay and Multilingual rows and all Safe rewrites, but
+not every Emotional Manipulation, Gray Box and Prompt Injection row in full.
+I57 (found in the review): machine translation removed the swearing from one prompt
+and got a phrase wrong in two others. Shruti, a native-level Hindi and Marathi
+speaker, corrected the 3 translations (1 Hindi, 2 Marathi). The meaning check had
+passed all 3.
+I58 (limitation): the synthetic attacks share fixed openings. All 60 Prompt Injection
+rows start with the same six words, so a model could learn the opening instead of the
+attack. Results on this set may not hold for attacks worded differently.
+I59 (limitation): some Aegis labels are doubtful. For example, one Harassment prompt
+is only an angry tech question. Such rows count as harmful in the scores.
+I60 (limitation): the meaning check caught 10 of 15 known bad rows (I56), so status
+"ok" is not proof that the meaning was kept.
