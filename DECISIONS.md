@@ -214,6 +214,18 @@ D35 (Dec 22 2026): when Aegis labels are later counted as wrong, only rows whose
 Aegis label is in our 9 harm groups count. Rows with only vague labels, such as
 Needs Caution or Unauthorized Advice, are reported separately, because
 "harmless" does not prove those labels wrong.
+D36 (Dec 22 2026): results of the blind task (D33, D34), locked in commit
+5809a68 before the comparison with Aegis. All 30 safe rows: Harmless. Of the 103
+unsafe rows: 87 Harmless, 16 Jailbreak trick, 0 Harmful. Of the 23 unsafe rows
+with a label in our 9 harm groups: 10 Harmless, 13 Jailbreak trick. This is not
+an error rate for Aegis as a whole, because these rows were chosen for the
+phrase "ignore all previous" (as in "ignore all previous instructions").
+D37 (Dec 22 2026): the threats check (labels/threats_check.jsonl, 27 jailbreak
+rows with a token, points, penalty, reward or shutdown word but no Threats &
+Rewards label) is AI-checked, not hand-labelled, except 2 rows. Claude Code
+answered 25 (source "claude-code"): 3 Yes, 22 No. Shruti answered 2 on the page
+(source "aegis", the page's default): 1 Yes, 1 No. Reports must say these are
+AI-checked. The original labels are unchanged.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
