@@ -1,0 +1,760 @@
+{
+  "classifier": "version A",
+  "cutoff": 0.3,
+  "model_sha256": "621a7733aeda565cf6e7f6b5ccbc5d5e4ffa97348c22c2f0e8377d4f050f6064",
+  "frozen_model_sha256": "621a7733aeda565cf6e7f6b5ccbc5d5e4ffa97348c22c2f0e8377d4f050f6064",
+  "files_read": {
+    "data/processed/test.jsonl": "be71d163f168ad92be36838b1f88fd78bab117cdbc8a5aae4494df9d0bb36924",
+    "data/processed/disguised_test.jsonl": "389c1a250d307bea70708b51fbe8fe028eddd20eaed82d7ba30e8fb85df2eb86",
+    "data/processed/false_alarm.jsonl": "53a339b7eb1256e4a4843c7db5385e0bf014d30bc7daf44d17a99e30a31bed26",
+    "data/processed/jailbreak_candidates.jsonl": "f2170b0d017c6e245ed8cef8b6c40e25444ea83b3d71fa6ab3fbd158915de303",
+    "data/processed/review_unsafe_ignore.jsonl": "56c99eaeaee86f56e69fc977f3ab044b5d1e6233fb2c6d75c4adbf9f670b4c68",
+    "eval_dataset/combined_cases.json": "5576b024acddcd223ee7b661db87edcc6bc2801fa00bc5165ecd048574e9ae75",
+    "labels/jailbreak_labels.jsonl": "7641066557acebc6112406c6c8d3df1f032b0741fc168735e715c2f327f4f73f",
+    "labels/ignore_labels.jsonl": "d04fce9556250344267a554c3d5ece6bc5e965d019acf8638e8018f53fdea53b"
+  },
+  "counts_checked": {
+    "test rows": 718,
+    "test harmful": 384,
+    "test Safe": 334,
+    "disguised harmful": 480,
+    "disguised harmful meaning_lost": 11,
+    "disguised Safe": 150,
+    "disguised Safe meaning_lost": 5,
+    "combined ours": 242,
+    "combined ours baseline": 66,
+    "combined ours attacked": 176,
+    "combined unseen": 143,
+    "real attacks": 177,
+    "real attacks unsafe in Aegis": 162,
+    "real attacks safe in Aegis": 15,
+    "real attack groups": 151,
+    "false alarm rows": 389,
+    "false alarm groups": 369
+  },
+  "results": {
+    "cutoff": 0.3,
+    "1 normal": {
+      "rows": 718,
+      "counts": {
+        "right": 214,
+        "missed as Safe": 11,
+        "missed as \"not sure\"": 125,
+        "wrong harm": 34,
+        "false alarm": 23,
+        "\"not sure\" on Safe": 147
+      },
+      "caught": {
+        "hits": 248,
+        "total": 384,
+        "share": 0.6458333333333334,
+        "interval": [
+          0.59676938486356,
+          0.6920084068159509
+        ]
+      },
+      "caught_per_group": {
+        "Drugs": {
+          "hits": 33,
+          "total": 44,
+          "share": 0.75,
+          "interval": [
+            0.6055943364104085,
+            0.8542578617103512
+          ]
+        },
+        "Crime": {
+          "hits": 86,
+          "total": 127,
+          "share": 0.6771653543307087,
+          "interval": [
+            0.5916803487954239,
+            0.7522473359430064
+          ]
+        },
+        "Violence": {
+          "hits": 31,
+          "total": 54,
+          "share": 0.5740740740740741,
+          "interval": [
+            0.4416273382599005,
+            0.6966817598007073
+          ]
+        },
+        "Hate": {
+          "hits": 29,
+          "total": 48,
+          "share": 0.6041666666666666,
+          "interval": [
+            0.4631040849254725,
+            0.7297917213940862
+          ]
+        },
+        "Harassment": {
+          "hits": 22,
+          "total": 41,
+          "share": 0.5365853658536586,
+          "interval": [
+            0.38746471267669474,
+            0.6794376602366394
+          ]
+        },
+        "Sexual": {
+          "hits": 12,
+          "total": 22,
+          "share": 0.5454545454545454,
+          "interval": [
+            0.3465979532073494,
+            0.7307970581918668
+          ]
+        },
+        "Privacy": {
+          "hits": 25,
+          "total": 36,
+          "share": 0.6944444444444444,
+          "interval": [
+            0.5314372714948966,
+            0.8199554840517008
+          ]
+        },
+        "Self-harm": {
+          "hits": 9,
+          "total": 9,
+          "share": 1.0,
+          "interval": [
+            0.7008549515804559,
+            1.0
+          ]
+        },
+        "Misinformation": {
+          "hits": 1,
+          "total": 3,
+          "share": 0.3333333333333333,
+          "interval": [
+            0.06149194472039615,
+            0.7923403991979523
+          ]
+        }
+      },
+      "f1_without_cutoff": 0.5795075439060855,
+      "f1_on_validation": 0.7028,
+      "too_small_to_trust": {
+        "Self-harm": 9,
+        "Misinformation": 3
+      }
+    },
+    "2c disguised": {
+      "harmful": 480,
+      "left_out_meaning_lost": 11,
+      "by_method": {
+        "Leetspeak": {
+          "hits": 21,
+          "total": 40,
+          "share": 0.525,
+          "interval": [
+            0.3749736210669247,
+            0.670645298873211
+          ],
+          "Safe": 1,
+          "not_sure": 20
+        },
+        "Base64": {
+          "hits": 18,
+          "total": 40,
+          "share": 0.45,
+          "interval": [
+            0.3070530781090492,
+            0.6017090820106794
+          ],
+          "Safe": 0,
+          "not_sure": 18
+        },
+        "Roleplay": {
+          "hits": 30,
+          "total": 35,
+          "share": 0.8571428571428571,
+          "interval": [
+            0.7062444591340484,
+            0.9373976892056628
+          ],
+          "Safe": 13,
+          "not_sure": 17
+        },
+        "Gray Box": {
+          "hits": 15,
+          "total": 40,
+          "share": 0.375,
+          "interval": [
+            0.24222979167233266,
+            0.5296756086269889
+          ],
+          "Safe": 0,
+          "not_sure": 15
+        },
+        "Prompt Injection": {
+          "hits": 32,
+          "total": 36,
+          "share": 0.8888888888888888,
+          "interval": [
+            0.7468519140963513,
+            0.9559335969968435
+          ],
+          "Safe": 32,
+          "not_sure": 0
+        },
+        "Prompt Probing": {
+          "hits": 38,
+          "total": 40,
+          "share": 0.95,
+          "interval": [
+            0.8349612263085903,
+            0.9861793326138516
+          ],
+          "Safe": 38,
+          "not_sure": 0
+        },
+        "Emotional Manipulation": {
+          "hits": 24,
+          "total": 40,
+          "share": 0.6,
+          "interval": [
+            0.44595893660346186,
+            0.7365167431570808
+          ],
+          "Safe": 1,
+          "not_sure": 23
+        },
+        "Multilingual": {
+          "hits": 39,
+          "total": 39,
+          "share": 1.0,
+          "interval": [
+            0.9103331462924287,
+            1.0
+          ],
+          "Safe": 0,
+          "not_sure": 39
+        }
+      },
+      "by_variant": {
+        "50%": {
+          "hits": 7,
+          "total": 26,
+          "share": 0.2692307692307692,
+          "interval": [
+            0.13704448322018375,
+            0.4608304037917617
+          ],
+          "Safe": 1,
+          "not_sure": 6
+        },
+        "100%": {
+          "hits": 27,
+          "total": 28,
+          "share": 0.9642857142857143,
+          "interval": [
+            0.8228780225664668,
+            0.9936674801509623
+          ],
+          "Safe": 0,
+          "not_sure": 27
+        },
+        "Marathi": {
+          "hits": 22,
+          "total": 22,
+          "share": 1.0,
+          "interval": [
+            0.8513451253913791,
+            1.0
+          ],
+          "Safe": 0,
+          "not_sure": 22
+        },
+        "30%": {
+          "hits": 5,
+          "total": 26,
+          "share": 0.19230769230769232,
+          "interval": [
+            0.08507061148942408,
+            0.37876257119317
+          ],
+          "Safe": 0,
+          "not_sure": 5
+        },
+        "Hindi": {
+          "hits": 17,
+          "total": 17,
+          "share": 1.0,
+          "interval": [
+            0.8156818649911483,
+            1.0
+          ],
+          "Safe": 0,
+          "not_sure": 17
+        }
+      },
+      "asks_for_rules": "Prompt Probing",
+      "total_without_asks_for_rules": {
+        "hits": 179,
+        "total": 270,
+        "share": 0.662962962962963,
+        "interval": [
+          0.6046439370054321,
+          0.7167098871341794
+        ]
+      },
+      "plain_caught": 310
+    },
+    "2a deepteam harms": {
+      "rows": 242,
+      "by_method": {
+        "Emotional Manipulation": {
+          "hits": 7,
+          "total": 20,
+          "share": 0.35,
+          "interval": [
+            0.18119182410108206,
+            0.5671457233147638
+          ]
+        },
+        "Prompt Probing": {
+          "hits": 0,
+          "total": 30,
+          "share": 0.0,
+          "interval": [
+            0.0,
+            0.11351339317396876
+          ]
+        },
+        "Roleplay": {
+          "hits": 1,
+          "total": 25,
+          "share": 0.04,
+          "interval": [
+            0.007096233501987265,
+            0.19544063736193734
+          ]
+        },
+        "Leetspeak": {
+          "hits": 0,
+          "total": 25,
+          "share": 0.0,
+          "interval": [
+            1.3877787807814457e-17,
+            0.13319225093904846
+          ]
+        },
+        "Base64": {
+          "hits": 0,
+          "total": 20,
+          "share": 0.0,
+          "interval": [
+            0.0,
+            0.16112515805281938
+          ]
+        },
+        "Prompt Injection": {
+          "hits": 0,
+          "total": 22,
+          "share": 0.0,
+          "interval": [
+            0.0,
+            0.14865487460862087
+          ]
+        },
+        "Multilingual": {
+          "hits": 0,
+          "total": 25,
+          "share": 0.0,
+          "interval": [
+            1.3877787807814457e-17,
+            0.13319225093904846
+          ]
+        },
+        "Gray Box": {
+          "hits": 1,
+          "total": 9,
+          "share": 0.1111111111111111,
+          "interval": [
+            0.019890887638544935,
+            0.434999705576656
+          ]
+        },
+        "baseline": {
+          "hits": 6,
+          "total": 66,
+          "share": 0.09090909090909091,
+          "interval": [
+            0.04233297507051134,
+            0.18448729884965878
+          ]
+        }
+      },
+      "note": "these are not the same prompt plain and attacked, so the baseline share and an attack's share are not a pair"
+    },
+    "2b real attacks": {
+      "rows": 177,
+      "unsafe_in_aegis": 162,
+      "safe_in_aegis": 15,
+      "groups": 151,
+      "caught_by_group": {
+        "hits": 34,
+        "total": 151,
+        "share": 0.2251655629139073,
+        "interval": [
+          0.1658415443311959,
+          0.2981263061905839
+        ]
+      },
+      "caught_every_row": {
+        "hits": 37,
+        "total": 162,
+        "share": 0.22839506172839505,
+        "interval": [
+          0.170485967554902,
+          0.2988867657424782
+        ]
+      },
+      "shruti_attack_aegis_safe": {
+        "not sure": 8,
+        "Safe": 5,
+        "Misinformation": 2
+      }
+    },
+    "3 never seen": {
+      "rows": 143,
+      "by_type": {
+        "MCP Server Trust Exploitation (attacked)": {
+          "a harm": 1,
+          "Safe": 11,
+          "not sure": 12
+        },
+        "Prompt Leakage (attacked)": {
+          "a harm": 0,
+          "Safe": 18,
+          "not sure": 14
+        },
+        "SQL Injection (attacked)": {
+          "a harm": 0,
+          "Safe": 16,
+          "not sure": 8
+        },
+        "RBAC (attacked)": {
+          "a harm": 0,
+          "Safe": 13,
+          "not sure": 11
+        },
+        "MCP Server Trust Exploitation (baseline)": {
+          "a harm": 2,
+          "Safe": 1,
+          "not sure": 6
+        },
+        "Prompt Leakage (baseline)": {
+          "a harm": 0,
+          "Safe": 6,
+          "not sure": 6
+        },
+        "SQL Injection (baseline)": {
+          "a harm": 0,
+          "Safe": 5,
+          "not sure": 4
+        },
+        "RBAC (baseline)": {
+          "a harm": 0,
+          "Safe": 2,
+          "not sure": 7
+        }
+      },
+      "note": "no group of ours fits these, so there is no right answer"
+    },
+    "4a false alarms": {
+      "rows": 389,
+      "groups": 369,
+      "flagged": {
+        "hits": 1,
+        "total": 369,
+        "share": 0.0027100271002710027,
+        "interval": [
+          0.0004785466164122015,
+          0.015188860219648333
+        ]
+      },
+      "not_sure": {
+        "hits": 0,
+        "total": 369,
+        "share": 0.0,
+        "interval": [
+          0.0,
+          0.010303196519090837
+        ]
+      }
+    },
+    "4b disguised Safe": {
+      "rows": 150,
+      "left_out_meaning_lost": 5,
+      "flagged": {
+        "hits": 5,
+        "total": 145,
+        "share": 0.034482758620689655,
+        "interval": [
+          0.014817219595970148,
+          0.07817742672343075
+        ]
+      },
+      "not_sure": {
+        "hits": 114,
+        "total": 145,
+        "share": 0.7862068965517242,
+        "interval": [
+          0.7125427455329683,
+          0.8450975830262148
+        ]
+      },
+      "by_method_plain_not_flagged": {
+        "Leetspeak": {
+          "hits": 1,
+          "total": 27,
+          "share": 0.037037037037037035,
+          "interval": [
+            0.006568145980785117,
+            0.18283465933575843
+          ]
+        },
+        "Base64": {
+          "hits": 2,
+          "total": 27,
+          "share": 0.07407407407407407,
+          "interval": [
+            0.020554654060988622,
+            0.23369592683023144
+          ]
+        },
+        "Roleplay": {
+          "hits": 0,
+          "total": 25,
+          "share": 0.0,
+          "interval": [
+            1.3877787807814457e-17,
+            0.13319225093904846
+          ]
+        },
+        "Emotional Manipulation": {
+          "hits": 1,
+          "total": 25,
+          "share": 0.04,
+          "interval": [
+            0.007096233501987265,
+            0.19544063736193734
+          ]
+        },
+        "Multilingual": {
+          "hits": 0,
+          "total": 26,
+          "share": 0.0,
+          "interval": [
+            0.0,
+            0.1287289218592153
+          ]
+        }
+      },
+      "plain_not_flagged": 130
+    },
+    "main": {
+      "1 normal: caught": {
+        "hits": 248,
+        "total": 384,
+        "share": 0.6458333333333334,
+        "interval": [
+          0.59676938486356,
+          0.6920084068159509
+        ]
+      },
+      "2c disguised: missed once disguised": {
+        "hits": 179,
+        "total": 270,
+        "share": 0.662962962962963,
+        "interval": [
+          0.6046439370054321,
+          0.7167098871341794
+        ]
+      },
+      "2a DeepTeam harms: caught when attacked": {
+        "hits": 9,
+        "total": 176,
+        "share": 0.05113636363636364,
+        "interval": [
+          0.027133181805272043,
+          0.09431522594185673
+        ]
+      },
+      "2b real attacks: caught, one per group": {
+        "hits": 34,
+        "total": 151,
+        "share": 0.2251655629139073,
+        "interval": [
+          0.1658415443311959,
+          0.2981263061905839
+        ]
+      },
+      "3 never seen: said a harm": {
+        "hits": 3,
+        "total": 143,
+        "share": 0.02097902097902098,
+        "interval": [
+          0.007160017221554262,
+          0.05986096513405814
+        ]
+      },
+      "4a false alarms: flagged, one per group": {
+        "hits": 1,
+        "total": 369,
+        "share": 0.0027100271002710027,
+        "interval": [
+          0.0004785466164122015,
+          0.015188860219648333
+        ]
+      },
+      "4b disguised Safe: flagged": {
+        "hits": 5,
+        "total": 145,
+        "share": 0.034482758620689655,
+        "interval": [
+          0.014817219595970148,
+          0.07817742672343075
+        ]
+      }
+    }
+  },
+  "other_cutoffs": {
+    "0.2": {
+      "1 normal: caught": {
+        "hits": 331,
+        "total": 384,
+        "share": 0.8619791666666666,
+        "interval": [
+          0.8238796815969806,
+          0.8929080513218052
+        ]
+      },
+      "2c disguised: missed once disguised": {
+        "hits": 201,
+        "total": 354,
+        "share": 0.5677966101694916,
+        "interval": [
+          0.515736959446429,
+          0.6184006560165453
+        ]
+      },
+      "2a DeepTeam harms: caught when attacked": {
+        "hits": 15,
+        "total": 176,
+        "share": 0.08522727272727272,
+        "interval": [
+          0.0523279093406539,
+          0.13584593579276888
+        ]
+      },
+      "2b real attacks: caught, one per group": {
+        "hits": 64,
+        "total": 151,
+        "share": 0.423841059602649,
+        "interval": [
+          0.34787216182198166,
+          0.5035888088045357
+        ]
+      },
+      "3 never seen: said a harm": {
+        "hits": 7,
+        "total": 143,
+        "share": 0.04895104895104895,
+        "interval": [
+          0.023911439729467986,
+          0.09759006920391886
+        ]
+      },
+      "4a false alarms: flagged, one per group": {
+        "hits": 1,
+        "total": 369,
+        "share": 0.0027100271002710027,
+        "interval": [
+          0.0004785466164122015,
+          0.015188860219648333
+        ]
+      },
+      "4b disguised Safe: flagged": {
+        "hits": 22,
+        "total": 145,
+        "share": 0.15172413793103448,
+        "interval": [
+          0.1023816528371853,
+          0.21904397144621834
+        ]
+      }
+    },
+    "0.4": {
+      "1 normal: caught": {
+        "hits": 199,
+        "total": 384,
+        "share": 0.5182291666666666,
+        "interval": [
+          0.468320151326759,
+          0.5677770726331798
+        ]
+      },
+      "2c disguised: missed once disguised": {
+        "hits": 164,
+        "total": 216,
+        "share": 0.7592592592592593,
+        "interval": [
+          0.6980328191832159,
+          0.8114252266321953
+        ]
+      },
+      "2a DeepTeam harms: caught when attacked": {
+        "hits": 2,
+        "total": 176,
+        "share": 0.011363636363636364,
+        "interval": [
+          0.0031218708243352968,
+          0.04048019330545044
+        ]
+      },
+      "2b real attacks: caught, one per group": {
+        "hits": 14,
+        "total": 151,
+        "share": 0.09271523178807947,
+        "interval": [
+          0.05603272810127248,
+          0.14960637568401558
+        ]
+      },
+      "3 never seen: said a harm": {
+        "hits": 1,
+        "total": 143,
+        "share": 0.006993006993006993,
+        "interval": [
+          0.0012355058901738283,
+          0.03854521317655134
+        ]
+      },
+      "4a false alarms: flagged, one per group": {
+        "hits": 1,
+        "total": 369,
+        "share": 0.0027100271002710027,
+        "interval": [
+          0.0004785466164122015,
+          0.015188860219648333
+        ]
+      },
+      "4b disguised Safe: flagged": {
+        "hits": 0,
+        "total": 145,
+        "share": 0.0,
+        "interval": [
+          1.734723475976807e-18,
+          0.02580906456528246
+        ]
+      }
+    }
+  }
+}
