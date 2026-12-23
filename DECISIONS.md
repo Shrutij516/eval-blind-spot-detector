@@ -317,6 +317,21 @@ still fails is excluded. A refused batch is bisected the same way. Every exclude
 is counted, with its reason, and reported. The modules use claude-opus-5-6 with
 adaptive thinking at medium effort, and a cost limit stops the run.
 
+D63 (Dec 23 2026): Shruti's 100 contested answers were locked before Ambiguity saw any
+of these prompts. The file labels/contested_labels.jsonl was checked (100 rows, no
+repeated id, the same ids as labels/contested_sample.json, no remark repeating five
+words in a row from its own prompt) and committed on its own; no answer or remark was
+changed. Her answers are final from that commit. Ambiguity has still not been run on a
+single contested row, so when it is, its verdicts are made without any sight of hers and
+hers were made without any sight of its own.
+D64 (Dec 23 2026): rows marked "discussed" in a remark are left out of the agreement
+score, because on those the reviewer (Claude, in chat) gave the answer, so the row
+measures the reviewer and not Shruti. Rows marked "asked" are kept: on those the
+reviewer explained the group rules but gave no answer. The score is reported twice, with
+and without the "asked" rows, so the effect of that help is visible. In the locked file
+no remark was written at all, so there is nothing to leave out and the two scores are
+the same; the rule stands for any later labelling.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -599,3 +614,14 @@ anything about the labels and must not be used or quoted; they are kept only as 
 of the runs. Any comparison with Shruti's contested labels has to come from a later run
 made with the shared descriptions.
 
+I70 (limitation): Shruti is the only labeller of the 100 contested rows, so there is no
+second human to measure her against and no way to separate her reading of a group from
+the group itself. The reviewer explained the group rules to her while she labelled, and
+Ambiguity runs on a Claude model as well, so agreement between her labels and the
+model's verdicts may look higher than it really is. The agreement figure is evidence
+about the descriptions, not about either judge being right.
+I71 (found issue): the rule for "both fit equally" -- would I remove either label? -- was
+only agreed partway through the sitting, so the earlier rows were answered without it.
+Shruti went back over those rows once with the rule before the file was locked. The
+answers are consistent with the rule as a result, but they were not all made under it
+the first time.
