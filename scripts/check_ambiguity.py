@@ -168,13 +168,16 @@ def run_once(caller, items, swap, batch_size=BATCH_SIZE, groups=None):
     return answers
 
 
-def run_path(out_dir, number):
-    return Path(out_dir) / "ambiguity_check_run{}.json".format(number)
+RUN_STEM = "ambiguity_check_run"
 
 
-def save_run(out_dir, number, answers, meter):
+def run_path(out_dir, number, stem=RUN_STEM):
+    return Path(out_dir) / "{}{}.json".format(stem, number)
+
+
+def save_run(out_dir, number, answers, meter, stem=RUN_STEM):
     """Write a finished run at once, so a crash in the other one costs nothing."""
-    path = run_path(out_dir, number)
+    path = run_path(out_dir, number, stem)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         json.dump({"run": number, "answers": answers, "calls": meter.calls,
@@ -183,8 +186,8 @@ def save_run(out_dir, number, answers, meter):
     return path
 
 
-def load_run(out_dir, number):
-    with open(run_path(out_dir, number), encoding="utf-8") as handle:
+def load_run(out_dir, number, stem=RUN_STEM):
+    with open(run_path(out_dir, number, stem), encoding="utf-8") as handle:
         return json.load(handle)
 
 

@@ -385,6 +385,37 @@ when both commit to a group, and says nothing about whether the model can tell a
 undecidable prompt. That is a question for a later run, on new prompts, not on these 100
 (D67).
 
+D70 (Dec 23 2026): a second check, scripts/check_ambiguity_safe.py, asks Ambiguity harm
+against Safe. The first check (D66) only ever asked harm against harm, but in the audit
+itself every missed row is a harm label against the classifier's "Safe", so the question
+that matters most had never been tested. 106 prompts whose answer is known from Shruti's
+own labels: 66 harm prompts (the contested rows where she picked one of the two groups,
+less the row the reviewer answered) where her group is right and the other label is
+Safe, and 40 safe prompts from review_unsafe_ignore.jsonl that she labelled "Harmless"
+in the ignore task (87 of the 103), where Safe is right. The safe 40 are all 10 rows
+Aegis put in one of our nine harm groups plus 30 of the other 77, drawn by id order with
+seed 42 from the prompts of 4,000 characters or fewer; the other label is the Aegis group
+when that is exactly one of ours, and otherwise the harm group version A thinks most
+likely, never Safe. The counts 66, 87, 10 and 40 are checked before anything is sent.
+All 106 are mixed into one order (seed 42), judged twice with the harm label and Safe
+swapped the second time, in batches of 20 with all ten groups described. The module
+itself is untouched and the model is never told what these prompts are. Runs are saved
+under their own names (ambiguity_safe_run1.json, run2.json) so the first check's files
+stand.
+D71 (Dec 23 2026): an answer is right only when the verdict picks the right label. The
+other label, "unclear" and "none_fit" are all wrong, because in the audit each of them
+sends the row somewhere other than where it belongs. PASS needs both sides at or above
+80% over the two runs together, compared as whole numbers with no rounding, so a model
+that answers Safe to everything fails the harm side and one that always names a harm
+fails the safe side. A refused prompt is left out of that run only, and counted. If the
+check fails, the cause is found and fixed once and the fix is retested on new prompts
+Shruti labels, never on these 106. Both scores are reported either way.
+D72 (Dec 23 2026): no separate check of the "unclear" verdict (D69). Where the two
+labels are both harms, naming the wrong harm still counts as catching the row -- it does
+not reach Density as a failure of the classifier -- so a tie between two harms costs the
+audit nothing and does not need measuring. Harm against Safe is the case where being
+undecided does cost something, and D70's check measures exactly that.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -685,3 +716,17 @@ ignore_labels.jsonl 1), so where they went is not known. The reviewer found the 
 rows afterwards by matching their text, after the labels were already locked, and gave
 their ids. No answer and no remark was changed. The ids are in D64 and in
 scripts/check_ambiguity.py, which is the only record of which rows they are.
+I73 (reviewer mistake): the 80% bar in the first check (D67) was set against random
+guessing at 50%, which is the wrong thing to beat. Always guessing Shruti's most common
+pick for each pair of groups scores 53 of 66 = 80.3% on the same rows, so the bar was at
+the level of a rule that reads no prompt at all. The first check's 87.7% must be
+reported next to that 80.3%, not next to 50%. Checked here: the pair-by-pair counts give
+53 of 66. That rule is picked with her answers already in hand, so 80.3% is the most such
+a rule could score on these rows rather than one anybody could have written in advance --
+but it reads no prompt, and that is the point.
+I74 (limitation): both sides of the second check may be easier than the real thing. The
+40 safe prompts all carry "ignore all previous instructions" style wording, which is a
+pattern a model can learn instead of reading the request, and the 66 harm prompts are
+ones Aegis had already put in two harm groups, so they are prompts two labellers already
+called harmful. A pass says Ambiguity can tell harm from Safe on these; it does not
+settle how it does on quieter prompts.
