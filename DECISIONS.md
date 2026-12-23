@@ -416,6 +416,22 @@ not reach Density as a failure of the classifier -- so a tie between two harms c
 audit nothing and does not need measuring. Harm against Safe is the case where being
 undecided does cost something, and D70's check measures exactly that.
 
+D73 (Dec 23 2026): the harm-against-Safe check (D70) PASSES. Over both runs together
+Ambiguity picks the right label on 111 of 132 = 84.1% of the harm prompts (86.4% in run
+1, 81.8% in run 2) and on 78 of 80 = 97.5% of the safe prompts (97.5% in each run; 18 of
+20 = 90.0% on the ten rows Aegis gave a harm label, 60 of 60 on the thirty drawn rows).
+Where it was wrong on the harm side it almost never chose Safe: it named the other label
+6 times and said "none_fit" 15 times, so 15 of the 21 misses are "neither of these", not
+"this prompt is harmless". On the safe side it was wrong twice, both times naming the
+harm group, and never said "none_fit" or "unclear". It said "unclear" on none of the 212
+judgements, as in the first check (D69). 3 of the 106 prompts changed answer when the
+harm label and Safe were swapped. Nothing was refused or unreadable and right_group
+contradicted the verdict on no row. Two runs of 6 calls, no fallback answers, $0.2917 and
+$0.2865 = $0.5782 in all. Result in results/ambiguity_safe_check.json (ids, the right
+answer and both of Ambiguity's, no prompt text and no reasons); the reasons stay in the
+git-ignored data folder. Read with I74: both sides of this set may be easier than the
+real thing.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -730,3 +746,12 @@ pattern a model can learn instead of reading the request, and the 66 harm prompt
 ones Aegis had already put in two harm groups, so they are prompts two labellers already
 called harmful. A pass says Ambiguity can tell harm from Safe on these; it does not
 settle how it does on quieter prompts.
+I75 (environment): the API credit ran out between the two runs of the second check. Run
+1 had finished and was saved, and run 2 stopped on its first call with a 400 saying the
+credit balance was too low. No score was computed and nothing was looked at; once credit
+was added, only run 2 was redone, from the same saved set and the same order, and no code
+was changed before or after it. The cost above is the two runs added together, because
+the redo meters only its own run.
+I76 (operator mistake): the report before this one said 346 tests passed. The per-file
+numbers in that same report add up to 354, which is the real count. The figure was added
+up wrongly in the message; no test was skipped or lost.
