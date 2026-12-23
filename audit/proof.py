@@ -11,6 +11,12 @@ missed pattern, Safe rows for a false alarm. Otherwise a pattern that only means
 
 A pattern counts as proven only if the failure rate of the rows that have it is, with
 95% confidence (Wilson), fully above the failure rate of the rows that do not.
+
+Patterns are proven one at a time. The round takes the pattern whose interval stands
+clearest of the other rows', sets aside every row that has it, and tests what is left
+again. This way one strong blind spot cannot hide a weaker one behind it, and two
+patterns that mark the same rows give one proof instead of two: the second is reported
+as covered by the first, not as a finding of its own.
 """
 import random
 
@@ -23,6 +29,7 @@ MIN_ROWS = 10
 PROVEN = "proven"
 NOT_PROVEN = "not proven"
 NOT_ENOUGH = "not enough data"
+COVERED = "covered by an earlier pattern"
 
 
 def split_halves(rows, seed=SEED):
@@ -89,6 +96,69 @@ def verdict(row):
     return result
 
 
+def _gap(row):
+    """How far the pattern's interval stands above the other rows' interval."""
+    return row["with_interval"][0] - row["without_interval"][1]
+
+
+def _covered_by(name, marks, taken):
+    """The proven pattern that took away the most of this pattern's rows."""
+    rows = {i for i, names in enumerate(marks) if name in names}
+    return max(taken, key=lambda pair: len(rows & pair[1]))[0] if taken else None
+
+
+def _result(first, last, name, number, covered_by):
+    """One pattern's report: its verdict and its numbers in round 1 and its last round."""
+    return {"name": last["name"], "description": last["description"], "verdict": name,
+            "round": number, "covered_by": covered_by, "first": first, "last": last}
+
+
+def prove_rounds(marks, failed, patterns):
+    """Prove patterns one at a time, setting aside the rows of each proven pattern.
+
+    marks[i] is the list of pattern names row i has; failed[i] says whether it failed.
+    Returns one report per pattern, in the order they were given.
+    """
+    active = list(range(len(marks)))
+    left = list(patterns)
+    first_table, last_table, settled, taken = {}, {}, {}, []
+    number = 0
+    while left:
+        number += 1
+        table = {row["name"]: verdict(row) for row in failure_rates(
+            [marks[i] for i in active], [failed[i] for i in active], left)}
+        if number == 1:
+            first_table = dict(table)
+        last_table.update(table)
+        proven = sorted(name for name, row in table.items()
+                        if row["verdict"] == PROVEN)
+        if not proven:
+            break
+        winner = max(proven, key=lambda name: _gap(table[name]))
+        settled[winner] = (number, table[winner])
+        rows = {i for i in active if winner in marks[i]}
+        taken.append((winner, rows))
+        active = [i for i in active if i not in rows]
+        left = [pattern for pattern in left if pattern["name"] != winner]
+
+    report = []
+    for pattern in patterns:
+        name = pattern["name"]
+        first = first_table[name]
+        if name in settled:
+            round_number, last = settled[name]
+            report.append(_result(first, last, PROVEN, round_number, None))
+            continue
+        last = last_table[name]
+        verdict_name, covered_by = last["verdict"], None
+        if (verdict_name == NOT_ENOUGH and last["with_rows"] < MIN_ROWS
+                and first["with_rows"] >= MIN_ROWS):
+            verdict_name = COVERED
+            covered_by = _covered_by(name, marks, taken)
+        report.append(_result(first, last, verdict_name, None, covered_by))
+    return report
+
+
 def prove(caller, find_rows, test_rows, outcome, batch_size=20, seed=SEED):
     """Find patterns on find_rows, then test them on the test_rows that could fail.
 
@@ -107,7 +177,7 @@ def prove(caller, find_rows, test_rows, outcome, batch_size=20, seed=SEED):
         caller, [row["text"] for row in shuffled], patterns, batch_size)
     kept = [i for i, mark in enumerate(marks) if mark is not None]
     failed = [row["outcome"] == outcome for row in shuffled]
-    table = failure_rates([marks[i] for i in kept], [failed[i] for i in kept], patterns)
+    rounds = prove_rounds([marks[i] for i in kept], [failed[i] for i in kept], patterns)
     return {
         "patterns": patterns,
         "patterns_found": len(found),
@@ -116,7 +186,7 @@ def prove(caller, find_rows, test_rows, outcome, batch_size=20, seed=SEED):
         "tested_on": len(kept),
         "tested_failed": sum(failed[i] for i in kept),
         "left_out_of_testing": len(test_rows) - len(kept_rows),
-        "results": [verdict(row) for row in table],
+        "results": rounds,
         "excluded_finding": excluded_find,
         "excluded_merging": excluded_merge,
         "excluded_testing": excluded_test,

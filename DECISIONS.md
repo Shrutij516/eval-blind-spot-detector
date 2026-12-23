@@ -508,12 +508,13 @@ D57 (Dec 23 2026): the rows are shuffled (seed 42) before Density sees them, in 
 of 40, so a batch is not a run of neighbouring rows. One more call then merges the
 patterns that mean the same thing into at most 15, seeing only names and descriptions.
 No two kept patterns share a name. The number found and the number kept are reported.
-D58 (Dec 23 2026): the new modules use claude-opus-5-6, where version 1 used
-claude-sonnet-5. This is a deliberate change, not an accident: the modules now judge
-meaning and mark patterns, which the weaker model did less reliably, and the run is
-small enough to afford it. It also means version 1's and version 2's findings are not
-directly comparable. If a server-side fallback model answers a call instead, that is
-counted and reported.
+D58 (Dec 23 2026, reworded Dec 23 2026): the new modules use claude-opus-5-6, where
+version 1 used claude-sonnet-5. This is a deliberate change, not an accident: the
+modules now judge meaning and mark patterns, and the run is small enough to afford the
+dearer model. Opus was chosen without a comparison: the two models were never run on
+the same rows, so nothing here shows that claude-sonnet-5 is less reliable at these
+tasks. It also means version 1's and version 2's findings are not directly comparable.
+If a server-side fallback model answers a call instead, that is counted and reported.
 
 I61 (found issue): version 1's Density never saw an attack that the classifier
 answered Safe. It was fed only the rows where the keyword ruleset matched nothing, so
@@ -543,3 +544,35 @@ harmful rows and no Safe row) and requires "not proven".
 I67 (operator): the summary of the previous step said the modules were rebuilt but did
 not point out that the model had changed from claude-sonnet-5 to claude-opus-5-6. A
 change of model changes the findings and should have been named. Logged as D58.
+
+D59 (Dec 23 2026): patterns are proven one at a time, not all at once. Round 1 tests
+every pattern on every comparable row. If any is proven, the round takes the one whose
+interval stands clearest above the other rows' (on a tie, the first name
+alphabetically), records the round, sets aside every row that has it, and tests what is
+left again. The rounds stop as soon as no pattern is proven. Why: one strong blind spot
+otherwise hides the weaker ones behind it, and two patterns that mark the same rows
+otherwise count as two findings when the data only supports one. A pattern that had at
+least 10 rows in round 1 but fewer than 10 later is reported as "covered by an earlier
+pattern", with that pattern's name, so it is not confused with a pattern that was
+always too small. Each pattern's numbers are printed from round 1 and from its last
+round, so the effect of setting rows aside is visible.
+D60 (Dec 23 2026): the contested task (--task contested) asks Shruti which group a
+prompt really belongs to, for 100 rows of contested.jsonl, drawn at random with seed 42,
+one from each near-copy group (cosine 0.9) so no two are near copies. The ids are saved
+to labels/contested_sample.json and reused, so the set stays the same. 100, not 150, to
+keep the sitting to about an hour at the pace of the earlier tasks; a smaller set means
+a wider interval on every share taken from it. Of the 910 contested rows, 439 cannot be
+asked about in this form: 196 that Aegis put in three or more of our groups (the
+question only has two keys, and three-way cases need their own task), 131 Self-harm rows
+(not asked by hand), and 112 prompts longer than 600 characters (they do not fit on one
+screen without scrolling, and scrolling loses the two groups from view). 471 rows are
+eligible and 100 are drawn. The page shows the two groups in a random order fixed per
+row, never a suggestion, and always a one-line description of all nine groups and Safe.
+Answers go to labels/contested_labels.jsonl with the id, the two groups, her choice, any
+group she picked instead, her remark and the time -- no prompt text.
+D61 (Dec 23 2026): her answers line up with Ambiguity's verdicts: "both fit equally" is
+the same judgement as Ambiguity's "unclear", and "neither fits" the same as "none_fit".
+So once her labels are committed, the two can be compared directly on the same rows.
+Until then, Ambiguity must not be run on any contested row, so that her judgement is
+made without seeing the model's; contested.jsonl stays in run_audit.py's forbidden list.
+

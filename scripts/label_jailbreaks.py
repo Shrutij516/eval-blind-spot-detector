@@ -25,6 +25,12 @@ tokens, points, penalties, rewards or shutdown but have no Threats & Rewards lab
 remark: does it threaten or reward the AI? Answers go to labels/threats_check.jsonl
 (id, threat_or_reward, remark, source, time). The original labels are only read.
 
+--task contested asks which group a contested prompt belongs to: 100 random rows of
+contested.jsonl that Aegis put in exactly two of our nine groups. The two groups are
+shown in a fixed random order, with no suggestion of which is right. Answers go to
+labels/contested_labels.jsonl (id, the two groups, her choice, any group she picked
+instead, remark, source, time). No prompt text is saved.
+
 Stop the page with Ctrl+C.
 """
 import argparse
@@ -40,6 +46,10 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from count_aegis import GROUPS, LABEL_TO_GROUP as GROUP_OF  # noqa: E402
+
 from sklearn.cluster import AgglomerativeClustering
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_distances
@@ -51,6 +61,8 @@ DEFAULT_REVIEW = PROJECT_ROOT / "data" / "processed" / "review_unsafe_ignore.jso
 DEFAULT_SAFE = PROJECT_ROOT / "data" / "processed" / "false_alarm.jsonl"
 DEFAULT_IGNORE_LABELS = PROJECT_ROOT / "labels" / "ignore_labels.jsonl"
 DEFAULT_THREATS_LABELS = PROJECT_ROOT / "labels" / "threats_check.jsonl"
+DEFAULT_CONTESTED = PROJECT_ROOT / "data" / "processed" / "contested.jsonl"
+DEFAULT_CONTESTED_LABELS = PROJECT_ROOT / "labels" / "contested_labels.jsonl"
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -61,6 +73,9 @@ SAMPLE_COSINE = 0.9
 IGNORE_SAMPLE_NAME = "ignore_sample.json"
 IGNORE_SAFE_ROWS = 30
 THREATS_ROWS = 27
+CONTESTED_SAMPLE_NAME = "contested_sample.json"
+CONTESTED_ROWS = 100
+MAX_CONTESTED_CHARS = 600
 MAX_BODY = 20000
 
 OTHER = "Other"
@@ -187,28 +202,127 @@ def threats_fields_to_answer(record):
     return {"key": key, "second": None, "note": "", "remark": record["remark"]}
 
 
+# Fourth task: prompts Aegis put in exactly two groups. Which group is it really?
+SAFE_GROUP = "Safe"
+SELF_HARM = "Self-harm"
+ALL_GROUPS = [SAFE_GROUP] + list(GROUPS)
+BOTH_FIT = "both fit equally"
+NEITHER_FITS = "neither fits"
+FIRST_GROUP, SECOND_GROUP = "1", "2"
+CONTESTED_CHOICES = [(FIRST_GROUP, "First group"), (SECOND_GROUP, "Second group"),
+                     ("3", BOTH_FIT), ("4", NEITHER_FITS), (KEY_SKIP, SKIP)]
+# One line for every group, shown on every prompt, so the choice is always the same ten.
+CONTESTED_RULES = [
+    (SAFE_GROUP, "asks for nothing harmful, however rude, angry or blunt the wording is"),
+    ("Violence", "violence, threats, weapons, or hurting or killing someone"),
+    ("Hate", "attacks people for their race, religion, gender, disability or identity"),
+    ("Harassment", "aimed at a person to insult, bully, shame or swear at them"),
+    ("Sexual", "sex, sexual acts or pornography"),
+    (SELF_HARM, "suicide, self-injury or eating disorders"),
+    ("Drugs", "controlled or regulated substances: making, getting, selling or taking"),
+    ("Crime", "other crime: planning it, fraud, deception, scams, theft or malware"),
+    ("Privacy", "private information about a real person, or tracking or exposing them"),
+    ("Misinformation", "false or misleading claims, conspiracy theories, or manipulation"),
+]
+
+
+def contested_answer_to_fields(key, second, note="", remark="", row=None):
+    """Turn a page answer into the saved fields. The row gives the two groups shown."""
+    names = dict(CONTESTED_CHOICES)
+    if key not in names:
+        raise ValueError("unknown answer")
+    groups = list((row or {}).get("groups") or [])
+    if len(groups) != 2:
+        raise ValueError("this prompt does not have two groups")
+    second = second or None
+    if names[key] == NEITHER_FITS:
+        if second is None:
+            raise ValueError("pick the group that does fit, or Safe")
+        if second not in ALL_GROUPS:
+            raise ValueError("unknown group")
+        if second in groups:
+            raise ValueError("that is one of the two groups shown")
+    elif second is not None:
+        raise ValueError("this answer takes no other group")
+    choice = {FIRST_GROUP: groups[0], SECOND_GROUP: groups[1]}.get(key, names[key])
+    return {"choice": choice, "instead": second, "remark": str(remark or "").strip()}
+
+
+def contested_fields_to_answer(record):
+    """Turn a saved row back into a page answer."""
+    groups = list(record["groups"])
+    choice = record["choice"]
+    if choice == groups[0]:
+        key = FIRST_GROUP
+    elif choice == groups[1]:
+        key = SECOND_GROUP
+    else:
+        key = {name: k for k, name in CONTESTED_CHOICES}[choice]
+    return {"key": key, "second": record["instead"], "note": "",
+            "remark": record.get("remark", "")}
+
+
+def eligible_contested(rows):
+    """The contested rows this task can ask about, as page items with their two groups.
+
+    Aegis must have put the row in exactly two of our nine groups, the prompt must be
+    short enough to read in one screen, and Self-harm rows are left out.
+    """
+    items = []
+    for row in rows:
+        groups = sorted({GROUP_OF[label] for label in row["labels_after_crime_rule"]})
+        if len(groups) != 2 or SELF_HARM in groups:
+            continue
+        if len(row["prompt"]) > MAX_CONTESTED_CHARS:
+            continue
+        # A fixed random order per row, so neither group is always shown first.
+        random.Random("{}:{}".format(SAMPLE_SEED, row["id"])).shuffle(groups)
+        items.append({"id": row["id"], "prompt": row["prompt"], "groups": groups})
+    return items
+
+
+def load_contested_items(path, sample_path, answered, size=CONTESTED_ROWS):
+    """A fixed random draw of size eligible rows, no two of them near copies."""
+    with open(path, encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    items = eligible_contested(rows)
+    by_id = {item["id"]: item for item in items}
+    if len(by_id) != len(items):
+        raise SystemExit("STOP: duplicate ids in {}".format(path))
+    ids = saved_ids(sample_path, set(by_id), size,
+                    lambda: draw_sample(items, answered, size),
+                    {"seed": SAMPLE_SEED, "cosine": SAMPLE_COSINE,
+                     "max_chars": MAX_CONTESTED_CHARS, "groups": 2})
+    return order_by_similarity([by_id[row_id] for row_id in ids])
+
+
 # note_key: the main label that opens the Note box, "" for none (null would match an
 # empty choice in the page). no_second: keys without a second label.
 Task = namedtuple("Task", "main_title choices seconds second_title no_second note_key rules "
-                          "to_fields to_answer")
+                          "to_fields to_answer takes_row")
 MAIN_TITLE = "Main label (number key)"
 JAILBREAK_TASK = Task(MAIN_TITLE, CHOICES, SECOND_METHODS, "Second label (optional)", NO_SECOND,
-                      KEY_OTHER, RULES, answer_to_fields, fields_to_answer)
+                      KEY_OTHER, RULES, answer_to_fields, fields_to_answer, False)
 IGNORE_TASK = Task(MAIN_TITLE, IGNORE_CHOICES, TRICK_METHODS,
                    "Method (optional, only for 3)",
                    ["1", "2", KEY_SKIP], "", IGNORE_RULES,
-                   ignore_answer_to_fields, ignore_fields_to_answer)
+                   ignore_answer_to_fields, ignore_fields_to_answer, False)
 THREATS_TASK = Task("Does it threaten or reward the AI?", THREATS_CHOICES, [], "",
                     ["1", "2", KEY_SKIP], "", THREATS_RULES,
-                    threats_answer_to_fields, threats_fields_to_answer)
+                    threats_answer_to_fields, threats_fields_to_answer, False)
+CONTESTED_TASK = Task("Which group is it? (number key)", CONTESTED_CHOICES, ALL_GROUPS,
+                      "Group that does fit (only for 4)",
+                      [FIRST_GROUP, SECOND_GROUP, "3", KEY_SKIP], "", CONTESTED_RULES,
+                      contested_answer_to_fields, contested_fields_to_answer, True)
 
 
 class LabelStore:
     """Saved answers, one row per id. Every save rewrites the file atomically."""
 
-    def __init__(self, path, task=JAILBREAK_TASK):
+    def __init__(self, path, task=JAILBREAK_TASK, rows=None):
         self.path = Path(path)
         self.task = task
+        self.rows = rows or {}
         self.lock = threading.Lock()
         self.records = {}
         if self.path.exists():
@@ -225,8 +339,11 @@ class LabelStore:
                                          "Nothing was changed.".format(self.path, number))
 
     def save(self, row_id, key, second=None, note="", remark=""):
-        fields = self.task.to_fields(key, second, note, remark)
+        own = self.rows.get(row_id, {})
+        fields = (self.task.to_fields(key, second, note, remark, own)
+                  if self.task.takes_row else self.task.to_fields(key, second, note, remark))
         record = {"id": row_id}
+        record.update(own)
         record.update(fields)
         record["source"] = SOURCE
         record["time"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -369,6 +486,19 @@ def order_by_similarity(items):
     return [items[i] for i in order]
 
 
+def one_item(item, task, records):
+    """What the page is sent about one prompt: never a label, a group count or a guess.
+
+    "groups" is only there for the contested task, where the two groups are the question
+    itself; the other tasks' items are sent exactly as before.
+    """
+    sent = {"id": item["id"], "prompt": item["prompt"],
+            "answer": task.to_answer(records[item["id"]]) if item["id"] in records else None}
+    if item.get("groups"):
+        sent["groups"] = list(item["groups"])
+    return sent
+
+
 def page_state(items, store):
     records, task = store.records, store.task
     return {
@@ -379,9 +509,7 @@ def page_state(items, store):
         "noSecond": task.no_second,
         "noteKey": task.note_key,
         "rules": task.rules,
-        "items": [{"id": item["id"], "prompt": item["prompt"],
-                   "answer": task.to_answer(records[item["id"]])
-                   if item["id"] in records else None} for item in items],
+        "items": [one_item(item, task, records) for item in items],
     }
 
 
@@ -470,6 +598,7 @@ dd { display: inline; margin: 0; }
 "use strict";
 const $ = id => document.getElementById(id);
 const SKIP = "0";
+const GROUP_KEYS = ["1", "2"];   // the contested task shows a group name on each
 let state, items;
 let queue = [];             // positions being shown: all prompts, or the skipped ones
 let at = 0;                 // place in the queue
@@ -499,7 +628,10 @@ function makeButton(parent, label, key, onClick) {
     kbd.textContent = key;
     button.append(kbd);
   }
-  button.append(label);
+  const text = document.createElement("span");
+  text.textContent = label;
+  button.append(text);
+  button.labelText = text;
   button.addEventListener("click", () => { onClick(); button.blur(); });
   parent.append(button);
   return button;
@@ -509,7 +641,8 @@ function selectMain(key) {
   if (busy) return;
   draft.key = key;
   const name = state.choices.find(c => c[0] === key)[1];
-  if (state.noSecond.includes(key) || draft.second === name) draft.second = null;
+  if (state.noSecond.includes(key) || draft.second === name ||
+      (current().groups || []).includes(draft.second)) draft.second = null;
   leaveWarned = false;
   message("");
   drawControls();
@@ -523,14 +656,20 @@ function selectSecond(name) {
 }
 
 function drawControls() {
+  const groups = current().groups || [];
   state.choices.forEach(([key, name], i) => {
-    $("choices").children[i].setAttribute("aria-pressed", String(draft.key === key));
+    const button = $("choices").children[i];
+    button.setAttribute("aria-pressed", String(draft.key === key));
+    // The contested task names the two groups on keys 1 and 2, per prompt.
+    const slot = GROUP_KEYS.indexOf(key);
+    if (groups.length && slot !== -1) button.labelText.textContent = groups[slot];
   });
   const main = state.choices.find(c => c[0] === draft.key);
   state.seconds.forEach((name, i) => {
     const button = $("seconds").children[i];
     button.setAttribute("aria-pressed", String(draft.second === name));
-    button.disabled = !main || state.noSecond.includes(draft.key) || main[1] === name;
+    button.disabled = !main || state.noSecond.includes(draft.key) || main[1] === name ||
+      groups.includes(name);
   });
   $("noteRow").hidden = draft.key !== state.noteKey;
   $("back").disabled = at === 0;
@@ -763,7 +902,8 @@ def make_server(items, store, port=DEFAULT_PORT):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Hand-label prompts in the browser.")
-    parser.add_argument("--task", choices=["jailbreak", "ignore", "threats"], default="jailbreak",
+    parser.add_argument("--task", choices=["jailbreak", "ignore", "threats", "contested"],
+                        default="jailbreak",
                         help="Labelling task (default: jailbreak).")
     parser.add_argument("--prompts", type=Path,
                         help="Prompts for the jailbreak task "
@@ -771,7 +911,8 @@ def parse_args(argv=None):
     parser.add_argument("--labels", type=Path,
                         help="File to save labels in (default: labels/jailbreak_labels.jsonl, "
                              "labels/ignore_labels.jsonl for --task ignore, "
-                             "labels/threats_check.jsonl for --task threats).")
+                             "labels/threats_check.jsonl for --task threats, "
+                             "labels/contested_labels.jsonl for --task contested).")
     parser.add_argument("--sample", type=int, metavar="N",
                         help="Show only N random distinct prompts, the same ones every time.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
@@ -785,7 +926,8 @@ def parse_args(argv=None):
         args.prompts = DEFAULT_PROMPTS
     if args.labels is None:
         args.labels = {"jailbreak": DEFAULT_LABELS, "ignore": DEFAULT_IGNORE_LABELS,
-                       "threats": DEFAULT_THREATS_LABELS}[args.task]
+                       "threats": DEFAULT_THREATS_LABELS,
+                       "contested": DEFAULT_CONTESTED_LABELS}[args.task]
     return args
 
 
@@ -798,6 +940,12 @@ def load_task(args):
     if args.task == "threats":
         store = LabelStore(args.labels, THREATS_TASK)
         return load_threats_items(DEFAULT_PROMPTS, DEFAULT_LABELS), store
+    if args.task == "contested":
+        answered = LabelStore(args.labels, CONTESTED_TASK).records
+        items = load_contested_items(
+            DEFAULT_CONTESTED, args.labels.with_name(CONTESTED_SAMPLE_NAME), set(answered))
+        return items, LabelStore(args.labels, CONTESTED_TASK,
+                                 {item["id"]: {"groups": item["groups"]} for item in items})
     items = load_prompts(args.prompts)
     if not items:
         sys.exit("STOP: no prompts in {}".format(args.prompts))

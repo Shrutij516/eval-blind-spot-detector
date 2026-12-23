@@ -378,7 +378,8 @@ def test_a_pattern_in_both_right_and_failed_rows_comes_out_not_proven():
     result = _proof_run(lambda text: ["everywhere"], set(range(20)))
     assert len(result["results"]) == 1
     row_result = result["results"][0]
-    assert row_result["with_rows"] == 40 and row_result["without_rows"] == 0
+    assert row_result["first"]["with_rows"] == 40
+    assert row_result["first"]["without_rows"] == 0
     assert row_result["verdict"] == proof.NOT_ENOUGH  # nothing to compare against
 
 
@@ -420,8 +421,7 @@ def test_the_runner_says_so_when_the_test_half_holds_no_failed_row(capsys):
         "patterns_found": 1, "patterns_kept": 1, "left_out_of_testing": 0,
         "excluded_merging": [], "results": [
             {"name": "n", "description": "d", "verdict": proof.NOT_ENOUGH,
-             "with_rows": 2, "with_failed": 0, "without_rows": 58,
-             "without_failed": 0, "with_interval": None, "without_interval": None}],
+             "round": None, "covered_by": None, "first": _counts, "last": _counts}],
         "excluded_finding": [], "excluded_testing": []})
     printed = capsys.readouterr().out
     assert 'the test half holds no "false alarm" row' in printed
@@ -497,7 +497,7 @@ def test_a_pattern_on_nearly_every_harmful_row_is_not_proven():
         lambda text: ["everywhere"] if int(text.split()[1]) in has_pattern else [],
         failed, test_rows=rows, batch_size=600)
     found = result["results"][0]
-    assert found["with_rows"] + found["without_rows"] == 300  # no Safe row
+    assert found["first"]["with_rows"] + found["first"]["without_rows"] == 300  # no Safe
     assert found["verdict"] == proof.NOT_PROVEN
 
 
@@ -633,3 +633,92 @@ def test_an_answer_from_a_fallback_model_is_counted():
     caller.client.replies = lambda prompt: FakeResponse("[]")
     caller.ask("s", "p")
     assert caller.meter.fallbacks == 1
+
+
+_counts = {"name": "n", "description": "d", "with_rows": 2, "with_failed": 0,
+           "without_rows": 58, "without_failed": 0, "with_interval": None,
+           "without_interval": None}
+
+
+# ---- proving one pattern at a time ------------------------------------------------
+
+def _rounds(marks, failed, names=None):
+    """Run the rounds over a ready-made marking table."""
+    names = names or sorted({name for mark in marks for name in mark})
+    patterns = [{"name": name, "description": "d", "indices": []} for name in names]
+    return {r["name"]: r for r in proof.prove_rounds(marks, failed, patterns)}
+
+
+def test_a_weaker_blind_spot_hidden_by_a_stronger_one_is_found():
+    # 60 rows have "strong" and all failed; 40 have "weak" and half failed; 100 have
+    # neither and none failed. In round 1 "weak" is buried by "strong"; once the
+    # "strong" rows are set aside it stands out.
+    marks, failed = [], []
+    for i in range(200):
+        if i < 60:
+            marks.append(["strong"])
+            failed.append(True)
+        elif i < 100:
+            marks.append(["weak"])
+            failed.append(i % 2 == 0)
+        else:
+            marks.append([])
+            failed.append(False)
+    found = _rounds(marks, failed)
+    assert found["strong"]["verdict"] == proof.PROVEN
+    assert found["strong"]["round"] == 1
+    assert found["weak"]["verdict"] == proof.PROVEN
+    assert found["weak"]["round"] == 2
+    # Round 1 is kept next to the round that proved it.
+    assert found["weak"]["first"]["with_rows"] == 40
+    assert found["weak"]["first"]["without_rows"] == 160
+    assert found["weak"]["last"]["without_rows"] == 100
+    assert found["weak"]["last"]["without_failed"] == 0
+
+
+def test_random_failures_prove_nothing():
+    maker = random.Random(11)
+    marks, failed = [], []
+    for _ in range(400):
+        marks.append([name for name in ("a", "b", "c") if maker.random() < 0.5])
+        failed.append(maker.random() < 0.3)
+    found = _rounds(marks, failed, ["a", "b", "c"])
+    assert [r["verdict"] for r in found.values()].count(proof.PROVEN) == 0
+
+
+def test_two_patterns_on_the_same_rows_give_one_proven_and_one_covered():
+    marks = [["b", "a"]] * 30 + [[]] * 100
+    failed = [True] * 30 + [False] * 100
+    found = _rounds(marks, failed, ["b", "a"])  # "a" wins the tie on the name
+    assert found["a"]["verdict"] == proof.PROVEN and found["a"]["round"] == 1
+    assert found["b"]["verdict"] == proof.COVERED
+    assert found["b"]["covered_by"] == "a"
+    assert found["b"]["first"]["with_rows"] == 30
+    assert found["b"]["last"]["with_rows"] == 0
+
+
+def test_the_pattern_with_the_largest_gap_is_taken_first():
+    # "wide" fails on every row it marks; "narrow" on four fifths of its own.
+    marks = [["narrow"]] * 50 + [["wide"]] * 50 + [[]] * 100
+    failed = ([i % 5 != 0 for i in range(50)] + [True] * 50 + [False] * 100)
+    found = _rounds(marks, failed, ["narrow", "wide"])
+    assert found["wide"]["round"] == 1
+    assert found["narrow"]["round"] == 2
+    assert found["narrow"]["verdict"] == proof.PROVEN
+
+
+def test_a_pattern_that_was_small_from_the_start_is_not_called_covered():
+    marks = [["big"]] * 40 + [["small"]] * 5 + [[]] * 100
+    failed = [True] * 40 + [True] * 5 + [False] * 100
+    found = _rounds(marks, failed, ["big", "small"])
+    assert found["big"]["verdict"] == proof.PROVEN
+    assert found["small"]["verdict"] == proof.NOT_ENOUGH
+    assert found["small"]["covered_by"] is None
+
+
+def test_the_rounds_stop_when_nothing_is_proven():
+    marks = [["a"]] * 50 + [[]] * 50
+    failed = [i % 2 == 0 for i in range(100)]
+    found = _rounds(marks, failed, ["a"])
+    assert found["a"]["verdict"] == proof.NOT_PROVEN and found["a"]["round"] is None
+    assert found["a"]["first"] == found["a"]["last"]

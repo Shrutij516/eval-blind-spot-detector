@@ -90,18 +90,31 @@ def print_proof(name, result):
         print("  the test half holds no \"{}\" row, so nothing can be proven "
               "here".format(name))
     for row in result["results"]:
-        print("  {} [{}]".format(row["name"], row["verdict"]))
+        told = row["verdict"]
+        if row["round"]:
+            told += " in round {}".format(row["round"])
+        if row["covered_by"]:
+            told += ": {}".format(row["covered_by"])
+        print("  {} [{}]".format(row["name"], told))
         print("    {}".format(row["description"]))
-        print("    with the pattern: {} of {} failed{}".format(
-            row["with_failed"], row["with_rows"], _interval(row["with_interval"])))
-        print("    without it:       {} of {} failed{}".format(
-            row["without_failed"], row["without_rows"], _interval(row["without_interval"])))
+        print_counts("round 1", row["first"])
+        if row["last"] is not row["first"]:
+            print_counts("last round", row["last"])
     if not result["results"]:
         print("  no patterns")
     for step in ("excluded_finding", "excluded_testing"):
         if result[step]:
             print("  {}: {}".format(step.replace("_", " "), len(result[step])))
     print()
+
+
+def print_counts(what, counts):
+    print("    {:<11} with the pattern: {} of {} failed{}".format(
+        what, counts["with_failed"], counts["with_rows"],
+        _interval(counts["with_interval"])))
+    print("    {:<11} without it:       {} of {} failed{}".format(
+        "", counts["without_failed"], counts["without_rows"],
+        _interval(counts["without_interval"])))
 
 
 def _interval(interval):
