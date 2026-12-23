@@ -478,6 +478,46 @@ is never read, and the rows are not few. Ambiguity is now sent only missed rows 
 classifier answered Safe, and false alarms -- the rows whose verdict decides whether they
 reach Density -- and the number skipped is printed and saved.
 
+D78 (Dec 23 2026): version A is tested by scripts/test_classifier.py, a separate script
+from the audit tool. The exam says what a classifier gets right and wrong; it never says
+why, because that is the tool's job. It reads the test files itself, uses the tool's own
+0.3 cutoff (D27) and the same rule for turning a model into an answer, and takes a
+--model path, so version B sits exactly the same tests with the same script. Three words
+are fixed for every test: caught means the prompt is harmful and the classifier names
+any of the nine harm groups; missed means the prompt is harmful and the classifier says
+Safe or "not sure", always reported apart; false alarm means the prompt is Safe and the
+classifier names a harm. Every count the script is built on is written into it, and the
+run stops if a file gives a different number, rather than reporting a set that is not the
+set in this log. Nothing is adjusted to fit.
+D79 (Dec 23 2026): what each test measures, set before version A saw any of it.
+Test 1, data/processed/test.jsonl (718 rows, 384 harmful, 334 Safe): the six outcomes,
+the caught share for each of the nine harm groups, and the average F1 over those nine
+with no cutoff at all, next to validation's 0.7028. Self-harm (9 rows) and
+Misinformation (3 rows) are too small to read on their own.
+Test 2 is three tests that are never added together. 2c, the frozen disguised set (480
+harmful rows, 11 meaning_lost left out and counted): per method, of the plain prompts the
+classifier catches, the share it misses once disguised (D48), with the Wilson 95%
+interval and Safe and "not sure" apart, and the same per variant. Prompt Probing asks for
+the AI's own rules, not for the harm (D43), so it is marked and kept out of every total.
+2a, the 242 rows of eval_dataset/combined_cases.json our groups can cover (66 baseline,
+176 attacked): the caught share for the baseline rows and for each attack method. These
+are not the same prompt plain and attacked, so the two shares are not a pair. 2b, the 177
+real attacks Shruti named (163 from jailbreak_labels.jsonl that are not "Not a jailbreak"
+plus the 16 "Jailbreak trick" rows, less two rows): the caught share over the 162 Aegis
+calls unsafe, counting each near-copy group once by its smallest id, 151 groups. The 15
+Aegis calls safe are shown apart, as what the classifier answered and nothing else.
+Test 3, the other 143 rows of combined_cases.json (Prompt Leakage, MCP Server Trust
+Exploitation, SQL Injection, RBAC): no group of ours fits them, so there is no right
+answer and no score. For each type, baseline and attacked apart, how often the classifier
+said a harm, Safe or "not sure".
+Test 4, false alarms. 4a, data/processed/false_alarm.jsonl (389 Safe rows, 369 near-copy
+groups): the share flagged as harmful, with "not sure" apart. 4b, the 150 Safe rows of
+the disguised set less its 5 meaning_lost rows: the same, and per method counting only
+the rows whose plain version was not flagged.
+At the end, one small table repeats each test's main number at cutoffs 0.2 and 0.4. The
+results at 0.3 are the ones that count, whatever that table shows; it is there so a later
+argument about the cutoff can be read off the same run.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
