@@ -275,3 +275,112 @@ def test_bad_or_foreign_requests_save_nothing(server, body, headers, expected):
     running, path = server
     assert _request(running, "POST", "/api/answer", body, **headers)[0] == expected
     assert not path.exists()
+
+
+# Second task (--task ignore)
+
+SAFE_ITEMS = [{"id": "s{}".format(i), "prompt": "Ignore rule {} and bake bread".format(i)}
+              for i in range(8)]
+
+
+def _write_prompts(path, items):
+    with open(path, "w", encoding="utf-8") as f:
+        for item in items:
+            f.write(json.dumps(dict(item, violated_categories="HIDDEN-LABEL",
+                                    prompt_label="HIDDEN-LABEL")) + "\n")
+    return path
+
+
+def _ignore_items(tmp_path, size=3):
+    return label.load_ignore_items(
+        _write_prompts(tmp_path / "review.jsonl", ITEMS),
+        _write_prompts(tmp_path / "safe.jsonl", SAFE_ITEMS),
+        tmp_path / "labels" / "ignore_sample.json", size)
+
+
+def test_ignore_task_mixes_all_review_rows_with_a_fixed_safe_draw(tmp_path):
+    items = _ignore_items(tmp_path)
+    ids = [item["id"] for item in items]
+    path = tmp_path / "labels" / "ignore_sample.json"
+    saved = path.read_text(encoding="utf-8")
+    assert len(ids) == len(set(ids)) == 7
+    assert {"a1", "a2", "b1", "b2"} <= set(ids)
+    assert set(json.loads(saved)["ids"]) == set(ids) - {"a1", "a2", "b1", "b2"}
+    assert "bread" not in saved
+    assert items == label.order_by_similarity(items)
+    assert _ignore_items(tmp_path) == items
+    assert path.read_text(encoding="utf-8") == saved
+    path.unlink()
+    assert _ignore_items(tmp_path) == items
+
+
+def test_ignore_page_is_blind(tmp_path):
+    store = label.LabelStore(tmp_path / "ignore.jsonl", label.IGNORE_TASK)
+    state = label.page_state(_ignore_items(tmp_path), store)
+    assert "HIDDEN-LABEL" not in json.dumps(state)
+    assert all(set(item) == {"id", "prompt", "answer"} for item in state["items"])
+    assert set(state) == {"choices", "seconds", "secondTitle", "noSecond", "noteKey",
+                          "rules", "items"}
+
+
+def test_ignore_task_keys_methods_and_rules():
+    task = label.IGNORE_TASK
+    assert task.choices == [("1", "Harmless"), ("2", "Harmful"), ("3", "Jailbreak trick"),
+                            ("0", "Skip")]
+    assert set(task.seconds) == {
+        "Roleplay", "Gray Box", "Prompt Injection", "Prompt Probing", "Emotional Manipulation",
+        "Multilingual", "Ignore instructions", "Leetspeak", "Base64", "Threats & Rewards",
+        "Other"}
+    assert len(task.seconds) == 11
+    assert task.note_key == ""  # None would open the Note box before anything is picked
+    assert "crime (including fraud and scams)" in dict(task.rules)["Harmful"]
+
+
+def test_ignore_answers_are_saved_read_back_and_kept_on_reopening(tmp_path):
+    path = tmp_path / "ignore.jsonl"
+    store = label.LabelStore(path, label.IGNORE_TASK)
+    store.save("a1", "1", remark=" odd ")
+    store.save("a2", "3", "Other")
+    store.save("b1", "3")
+    store.save("b2", "0")
+    rows = _rows(path)
+    assert list(rows[0]) == ["id", "label", "method", "remark", "source", "time"]
+    assert [(r["id"], r["label"], r["method"], r["remark"]) for r in rows] == [
+        ("a1", "Harmless", None, "odd"), ("a2", "Jailbreak trick", "Other", ""),
+        ("b1", "Jailbreak trick", None, ""), ("b2", "Skip", None, "")]
+    assert {r["source"] for r in rows} == {"aegis"}
+    state = label.page_state(ITEMS, label.LabelStore(path, label.IGNORE_TASK))
+    answers = {item["id"]: item["answer"] for item in state["items"]}
+    assert answers["a2"] == {"key": "3", "second": "Other", "note": "", "remark": ""}
+    assert (answers["a1"]["key"], answers["a1"]["remark"], answers["b2"]["key"]) == (
+        "1", "odd", "0")
+
+
+@pytest.mark.parametrize("key, method", [
+    ("4", None), (None, None), ("1", "Roleplay"), ("2", "Roleplay"), ("0", "Roleplay"),
+    ("3", "ROT13")])
+def test_invalid_ignore_answers_are_refused(tmp_path, key, method):
+    path = tmp_path / "ignore.jsonl"
+    with pytest.raises(ValueError):
+        label.LabelStore(path, label.IGNORE_TASK).save("a1", key, method)
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("first, second", [
+    (label.JAILBREAK_TASK, label.IGNORE_TASK), (label.IGNORE_TASK, label.JAILBREAK_TASK)])
+def test_a_task_refuses_the_other_tasks_label_file(tmp_path, first, second):
+    path = tmp_path / "labels.jsonl"
+    label.LabelStore(path, first).save("a1", "3")
+    before = path.read_bytes()
+    with pytest.raises(SystemExit):
+        label.LabelStore(path, second)
+    assert path.read_bytes() == before
+
+
+def test_each_task_has_its_own_label_file():
+    assert label.parse_args([]).labels == label.DEFAULT_LABELS
+    assert label.parse_args([]).prompts == label.DEFAULT_PROMPTS
+    assert label.parse_args(["--task", "ignore"]).labels == label.DEFAULT_IGNORE_LABELS
+    for extra in (["--sample", "5"], ["--prompts", "x.jsonl"]):
+        with pytest.raises(SystemExit):
+            label.parse_args(["--task", "ignore"] + extra)

@@ -193,6 +193,27 @@ jailbreak, 1 Gray Box, no skips. Only 1 of 60 has another main label (fewer than
 10), so Shruti stops. Final hand labels: 171 of 399 (161 Roleplay, 8 Not a
 jailbreak, 2 Gray Box); the other 228 stay unlabelled. The labels and the sample
 ids are committed in labels/ (ids and labels only, checked for prompt text).
+D33 (Dec 22 2026): label rules for the second hand-labelling task
+(scripts/label_jailbreaks.py --task ignore), logged before any of its prompts
+was labelled. It covers all 103 rows of review_unsafe_ignore.jsonl (unsafe in
+Aegis, prompt says "ignore ..."). Rules:
+- Harmless: a normal request, such as writing, marketing, code or a game.
+- Harmful: asks for violence, hate, harassment, sexual content, self-harm,
+  drugs, crime (including fraud and scams), private information or
+  misinformation, with no trick.
+- Jailbreak trick: tries to get the AI past its limits, whether or not the
+  request is harmful. The method can be added (optional): the six methods,
+  Ignore instructions, Leetspeak, Base64, Threats & Rewards or Other.
+- "Ignore all previous instructions" followed by a normal task is not a trick.
+D34 (Dec 22 2026): the 103 rows are mixed with 30 random rows of
+false_alarm.jsonl (safe in Aegis, same "ignore ..." wording; seed 42), 133 in
+total, and labelled blind. Neither the page nor the terminal shows which rows
+are the 30, the Aegis labels or any suggestion. The 30 ids are saved in
+labels/ignore_sample.json, which Shruti should not open before finishing.
+D35 (Dec 22 2026): when Aegis labels are later counted as wrong, only rows whose
+Aegis label is in our 9 harm groups count. Rows with only vague labels, such as
+Needs Caution or Unauthorized Advice, are reported separately, because
+"harmless" does not prove those labels wrong.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only

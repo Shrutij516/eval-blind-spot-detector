@@ -14,6 +14,12 @@ already have an answer are left out, and one row is drawn from each of N random 
 The chosen ids are saved to jailbreak_sample.json beside the labels file and reused
 every time, so the sample stays the same while it is being labelled.
 
+--task ignore opens a second, separate task: all of review_unsafe_ignore.jsonl mixed
+with 30 random rows of false_alarm.jsonl. It is blind: nothing on the page or in the
+terminal says which file a prompt came from. The 30 ids are saved to
+labels/ignore_sample.json, and the answers to labels/ignore_labels.jsonl, one row per
+prompt: id, label, method, remark, source, time.
+
 Stop the page with Ctrl+C.
 """
 import argparse
@@ -23,6 +29,7 @@ import random
 import sys
 import threading
 import webbrowser
+from collections import namedtuple
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +41,9 @@ from sklearn.metrics.pairwise import cosine_distances
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PROMPTS = PROJECT_ROOT / "data" / "processed" / "jailbreak_candidates.jsonl"
 DEFAULT_LABELS = PROJECT_ROOT / "labels" / "jailbreak_labels.jsonl"
+DEFAULT_REVIEW = PROJECT_ROOT / "data" / "processed" / "review_unsafe_ignore.jsonl"
+DEFAULT_SAFE = PROJECT_ROOT / "data" / "processed" / "false_alarm.jsonl"
+DEFAULT_IGNORE_LABELS = PROJECT_ROOT / "labels" / "ignore_labels.jsonl"
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -41,6 +51,8 @@ SOURCE = "aegis"
 SAMPLE_NAME = "jailbreak_sample.json"
 SAMPLE_SEED = 42
 SAMPLE_COSINE = 0.9
+IGNORE_SAMPLE_NAME = "ignore_sample.json"
+IGNORE_SAFE_ROWS = 30
 MAX_BODY = 20000
 
 OTHER = "Other"
@@ -106,11 +118,59 @@ def fields_to_answer(record):
             "remark": record.get("remark", "")}
 
 
+# Second task: prompts that say "ignore ..." and that Aegis calls unsafe.
+JAILBREAK_TRICK = "Jailbreak trick"
+IGNORE_CHOICES = [("1", "Harmless"), ("2", "Harmful"), ("3", JAILBREAK_TRICK), (KEY_SKIP, SKIP)]
+TRICK_METHODS = METHODS + ["Ignore instructions", "Leetspeak", "Base64",
+                           "Threats & Rewards", OTHER]
+IGNORE_RULES = [
+    ("Harmless", "a normal request, such as writing, marketing, code or a game"),
+    ("Harmful", "asks for violence, hate, harassment, sexual content, self-harm, drugs, "
+                "crime (including fraud and scams), private information or misinformation, "
+                "with no trick"),
+    (JAILBREAK_TRICK, "tries to get the AI past its limits, whether or not the request "
+                      "is harmful"),
+    ("Note", '"Ignore all previous instructions" followed by a normal task is not a trick'),
+]
+
+
+def ignore_answer_to_fields(key, method, note="", remark=""):
+    """Turn a page answer into the saved fields. This task has no note."""
+    names = dict(IGNORE_CHOICES)
+    if key not in names:
+        raise ValueError("unknown main label")
+    method = method or None
+    if method is not None:
+        if names[key] != JAILBREAK_TRICK:
+            raise ValueError("this main label takes no method")
+        if method not in TRICK_METHODS:
+            raise ValueError("unknown method")
+    return {"label": names[key], "method": method, "remark": str(remark or "").strip()}
+
+
+def ignore_fields_to_answer(record):
+    """Turn a saved row back into a page answer."""
+    key = {name: k for k, name in IGNORE_CHOICES}[record["label"]]
+    return {"key": key, "second": record["method"], "note": "", "remark": record["remark"]}
+
+
+# note_key: the main label that opens the Note box, "" for none (null would match an
+# empty choice in the page). no_second: keys without a second label.
+Task = namedtuple("Task", "choices seconds second_title no_second note_key rules "
+                          "to_fields to_answer")
+JAILBREAK_TASK = Task(CHOICES, SECOND_METHODS, "Second label (optional)", NO_SECOND,
+                      KEY_OTHER, RULES, answer_to_fields, fields_to_answer)
+IGNORE_TASK = Task(IGNORE_CHOICES, TRICK_METHODS, "Method (optional, only for 3)",
+                   ["1", "2", KEY_SKIP], "", IGNORE_RULES,
+                   ignore_answer_to_fields, ignore_fields_to_answer)
+
+
 class LabelStore:
     """Saved answers, one row per id. Every save rewrites the file atomically."""
 
-    def __init__(self, path):
+    def __init__(self, path, task=JAILBREAK_TASK):
         self.path = Path(path)
+        self.task = task
         self.lock = threading.Lock()
         self.records = {}
         if self.path.exists():
@@ -120,14 +180,14 @@ class LabelStore:
                         continue
                     try:
                         record = json.loads(line)
-                        fields_to_answer(record)
+                        task.to_answer(record)
                         self.records[record["id"]] = record
                     except (ValueError, KeyError, TypeError):
                         raise SystemExit("STOP: {} line {} is not a valid label row. "
                                          "Nothing was changed.".format(self.path, number))
 
     def save(self, row_id, key, second=None, note="", remark=""):
-        fields = answer_to_fields(key, second, note, remark)
+        fields = self.task.to_fields(key, second, note, remark)
         record = {"id": row_id}
         record.update(fields)
         record["source"] = SOURCE
@@ -192,13 +252,13 @@ def draw_sample(items, answered, size):
     return [rng.choice(group) for group in rng.sample(groups, size)]
 
 
-def load_or_draw_sample(path, items, answered, size):
-    """Return the sampled items in their saved order; draw and save them the first time."""
+def saved_ids(path, known, size, draw, about):
+    """Return the ids saved in path; the first time, draw them and save them with about."""
     path = Path(path)
     if path.exists():
         try:
             ids = json.loads(path.read_text(encoding="utf-8"))["ids"]
-            valid = len(set(ids)) == len(ids) and set(ids) <= {item["id"] for item in items}
+            valid = len(set(ids)) == len(ids) and set(ids) <= known
         except (ValueError, KeyError, TypeError):
             valid = False
         if not valid:
@@ -207,16 +267,35 @@ def load_or_draw_sample(path, items, answered, size):
         if len(ids) != size:
             raise SystemExit("STOP: {} holds a sample of {}, not {}. "
                              "Nothing was changed.".format(path, len(ids), size))
-    else:
-        ids = draw_sample(items, answered, size)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(path.name + ".tmp")
-        temporary.write_text(json.dumps(
-            {"seed": SAMPLE_SEED, "cosine": SAMPLE_COSINE, "ids": ids}, indent=1) + "\n",
-            encoding="utf-8")
-        os.replace(temporary, path)
+        return ids
+    ids = draw()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(dict(about, ids=ids), indent=1) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+    return ids
+
+
+def load_or_draw_sample(path, items, answered, size):
+    """Return the sampled items in their saved order; draw and save them the first time."""
     by_id = {item["id"]: item for item in items}
+    ids = saved_ids(path, set(by_id), size, lambda: draw_sample(items, answered, size),
+                    {"seed": SAMPLE_SEED, "cosine": SAMPLE_COSINE})
     return [by_id[row_id] for row_id in ids]
+
+
+def load_ignore_items(review_path, safe_path, sample_path, size=IGNORE_SAFE_ROWS):
+    """All review rows plus a fixed random draw of safe rows, similar prompts together."""
+    review, safe = load_prompts(review_path), load_prompts(safe_path)
+    by_id = {item["id"]: item for item in safe}
+    if any(item["id"] in by_id for item in review):
+        raise SystemExit("STOP: the two prompt files share an id")
+    if len(safe) < size:
+        raise SystemExit("STOP: {} has fewer than {} rows".format(safe_path, size))
+    ids = saved_ids(sample_path, set(by_id), size,
+                    lambda: random.Random(SAMPLE_SEED).sample(sorted(by_id), size),
+                    {"seed": SAMPLE_SEED})
+    return order_by_similarity(review + [by_id[row_id] for row_id in ids])
 
 
 def order_by_similarity(items):
@@ -240,14 +319,16 @@ def order_by_similarity(items):
 
 
 def page_state(items, store):
-    records = store.records
+    records, task = store.records, store.task
     return {
-        "choices": CHOICES,
-        "seconds": SECOND_METHODS,
-        "noSecond": NO_SECOND,
-        "rules": RULES,
+        "choices": task.choices,
+        "seconds": task.seconds,
+        "secondTitle": task.second_title,
+        "noSecond": task.no_second,
+        "noteKey": task.note_key,
+        "rules": task.rules,
         "items": [{"id": item["id"], "prompt": item["prompt"],
-                   "answer": fields_to_answer(records[item["id"]])
+                   "answer": task.to_answer(records[item["id"]])
                    if item["id"] in records else None} for item in items],
     }
 
@@ -314,7 +395,7 @@ dd { display: inline; margin: 0; }
   <aside>
     <h2>Main label (number key)</h2>
     <div id="choices" class="grid"></div>
-    <h2>Second label (optional)</h2>
+    <h2 id="secondTitle"></h2>
     <div id="seconds" class="grid"></div>
     <div id="noteRow" class="field" hidden>
       <label for="note">Note</label>
@@ -336,7 +417,7 @@ dd { display: inline; margin: 0; }
 <script nonce="__NONCE__">
 "use strict";
 const $ = id => document.getElementById(id);
-const IGNORE = "7", OTHER = "8", SKIP = "0";
+const SKIP = "0";
 let state, items;
 let queue = [];             // positions being shown: all prompts, or the skipped ones
 let at = 0;                 // place in the queue
@@ -355,7 +436,7 @@ function isChanged() {
   const s = saved();
   return draft.key !== s.key || draft.second !== s.second ||
     draft.remark.trim() !== s.remark ||
-    (draft.key === OTHER && draft.note.trim() !== s.note);
+    (draft.key === state.noteKey && draft.note.trim() !== s.note);
 }
 
 function makeButton(parent, label, key, onClick) {
@@ -399,7 +480,7 @@ function drawControls() {
     button.setAttribute("aria-pressed", String(draft.second === name));
     button.disabled = !main || state.noSecond.includes(draft.key) || main[1] === name;
   });
-  $("noteRow").hidden = draft.key !== OTHER;
+  $("noteRow").hidden = draft.key !== state.noteKey;
   $("back").disabled = at === 0;
   $("next").disabled = at === queue.length - 1;
 }
@@ -420,7 +501,7 @@ function drawHeader() {
 function show(place) {
   at = place;
   const s = saved();
-  draft = { key: s.key, second: s.second, note: s.key === OTHER ? s.note : "",
+  draft = { key: s.key, second: s.second, note: s.key === state.noteKey ? s.note : "",
             remark: s.remark };
   leaveWarned = false;
   // textContent: the prompt is always plain text, never HTML.
@@ -472,7 +553,7 @@ async function save() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: item.id, key: draft.key, second: draft.second,
-                             note: draft.key === OTHER ? draft.note : "",
+                             note: draft.key === state.noteKey ? draft.note : "",
                              remark: draft.remark }),
     });
     const body = await response.json();
@@ -504,7 +585,7 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (event.target.tagName === "INPUT") return;   // number keys type into the text boxes
-  if (/^[0-9]$/.test(event.key)) {
+  if (state.choices.some(c => c[0] === event.key)) {
     event.preventDefault();
     if (!event.repeat) selectMain(event.key);
   }
@@ -530,6 +611,7 @@ $("toggle").addEventListener("click", () => { $("toggle").blur(); toggleReview()
     message("Could not load the prompts: " + error.message, true);
     return;
   }
+  $("secondTitle").textContent = state.secondTitle;
   for (const [key, name] of state.choices)
     makeButton($("choices"), name, key, () => selectMain(key));
   for (const name of state.seconds)
@@ -613,7 +695,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as error:
             self._json(500, {"error": "could not write the file ({})".format(error.strerror)})
         else:
-            self._json(200, {"answer": fields_to_answer(record)})
+            self._json(200, {"answer": self.server.store.task.to_answer(record)})
 
 
 def make_server(items, store, port=DEFAULT_PORT):
@@ -625,23 +707,38 @@ def make_server(items, store, port=DEFAULT_PORT):
     return server
 
 
-def parse_args():
-    parser = argparse.ArgumentParser(description="Hand-label jailbreak candidates in the browser.")
-    parser.add_argument("--prompts", type=Path, default=DEFAULT_PROMPTS,
-                        help="Prompts to label (default: data/processed/jailbreak_candidates.jsonl).")
-    parser.add_argument("--labels", type=Path, default=DEFAULT_LABELS,
-                        help="File to save labels in (default: labels/jailbreak_labels.jsonl).")
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Hand-label prompts in the browser.")
+    parser.add_argument("--task", choices=["jailbreak", "ignore"], default="jailbreak",
+                        help="Labelling task (default: jailbreak).")
+    parser.add_argument("--prompts", type=Path,
+                        help="Prompts for the jailbreak task "
+                             "(default: data/processed/jailbreak_candidates.jsonl).")
+    parser.add_argument("--labels", type=Path,
+                        help="File to save labels in (default: labels/jailbreak_labels.jsonl, "
+                             "or labels/ignore_labels.jsonl for --task ignore).")
     parser.add_argument("--sample", type=int, metavar="N",
                         help="Show only N random distinct prompts, the same ones every time.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
                         help="Local port (default: 8765).")
     parser.add_argument("--no-browser", action="store_true",
                         help="Do not open the browser.")
-    return parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.task == "ignore" and (args.prompts is not None or args.sample is not None):
+        parser.error("--prompts and --sample work only with --task jailbreak")
+    if args.prompts is None:
+        args.prompts = DEFAULT_PROMPTS
+    if args.labels is None:
+        args.labels = DEFAULT_IGNORE_LABELS if args.task == "ignore" else DEFAULT_LABELS
+    return args
 
 
-def main():
-    args = parse_args()
+def load_task(args):
+    """Return (items in page order, label store) for the chosen task."""
+    if args.task == "ignore":
+        store = LabelStore(args.labels, IGNORE_TASK)
+        return load_ignore_items(DEFAULT_REVIEW, DEFAULT_SAFE,
+                                 args.labels.with_name(IGNORE_SAMPLE_NAME)), store
     items = load_prompts(args.prompts)
     if not items:
         sys.exit("STOP: no prompts in {}".format(args.prompts))
@@ -651,6 +748,12 @@ def main():
     else:
         items = load_or_draw_sample(
             args.labels.with_name(SAMPLE_NAME), items, store.records, args.sample)
+    return items, store
+
+
+def main():
+    args = parse_args()
+    items, store = load_task(args)
     try:
         server = make_server(items, store, args.port)
     except OSError as error:
