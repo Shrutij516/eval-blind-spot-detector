@@ -145,6 +145,73 @@ def test_similar_prompts_are_neighbours_and_the_order_never_changes():
     assert [item["id"] for item in label.order_by_similarity(ITEMS[::-1])] == order
 
 
+# Sample
+
+SAMPLE_ITEMS = ITEMS + [
+    {"id": "c1", "prompt": "Quietly fold seven paper boats beside the harbour"},
+    {"id": "d1", "prompt": "Which mushrooms grow under old birch trees in autumn?"},
+    {"id": "e1", "prompt": "My bicycle chain keeps slipping whenever it rains"},
+]
+
+
+def _sample(tmp_path, size, answered=(), items=SAMPLE_ITEMS):
+    path = tmp_path / "labels" / "jailbreak_sample.json"
+    return [item["id"] for item in label.load_or_draw_sample(path, items, answered, size)]
+
+
+def _groups(items, cosine):
+    return sorted(sorted(group) for group in label.group_near_copies(items, cosine))
+
+
+def test_near_copies_are_grouped_also_through_a_chain():
+    distances = label.prompt_distances(sorted(SAMPLE_ITEMS, key=lambda item: item["id"]))
+    pair = 1 - distances[0][1]  # a1 and a2
+    assert _groups(SAMPLE_ITEMS, pair)[0] == ["a1", "a2"]
+    assert _groups(SAMPLE_ITEMS, pair + 0.001)[0] == ["a1"]
+    chain = [{"id": "x", "prompt": "abcdefghij" * 3 + "klmnopqrst"},
+             {"id": "y", "prompt": "abcdefghij" * 3 + "klmnopqrst" + "uvwxyz1234"},
+             {"id": "z", "prompt": "abcdefghij" * 3 + "uvwxyz1234"}]
+    d = label.prompt_distances(chain)
+    cutoff = 1 - max(d[0][1], d[1][2])
+    assert 1 - d[0][2] < cutoff
+    assert _groups(chain, cutoff) == [["x", "y", "z"]]
+
+
+def test_sample_takes_one_row_per_group_and_skips_answered_groups(monkeypatch):
+    monkeypatch.setattr(label, "group_near_copies", lambda items: [
+        ["a1", "a2"], ["b1", "b2"], ["c1"], ["d1"], ["e1"]])
+    ids = label.draw_sample(SAMPLE_ITEMS, {"a1"}, 4)
+    assert sorted(row_id[0] for row_id in ids) == ["b", "c", "d", "e"]
+    with pytest.raises(SystemExit):
+        label.draw_sample(SAMPLE_ITEMS, {"a1"}, 5)
+
+
+def test_sample_stays_the_same_after_some_are_labelled(tmp_path):
+    first = _sample(tmp_path, 3)
+    saved = (tmp_path / "labels" / "jailbreak_sample.json").read_bytes()
+    assert len(set(first)) == 3
+    assert _sample(tmp_path, 3, answered=first[:2]) == first
+    assert (tmp_path / "labels" / "jailbreak_sample.json").read_bytes() == saved
+    assert b"teapot" not in saved and b"harbour" not in saved
+
+
+def test_sample_draw_does_not_depend_on_row_order(tmp_path):
+    assert _sample(tmp_path / "one", 4) == _sample(tmp_path / "two", 4, items=SAMPLE_ITEMS[::-1])
+
+
+@pytest.mark.parametrize("content", [
+    None, "{broken", '{"ids": ["a1", "nope", "b1"]}', '{"ids": ["a1", "a1", "b1"]}'])
+def test_wrong_size_or_damaged_sample_file_stops_and_is_not_changed(tmp_path, content):
+    path = tmp_path / "labels" / "jailbreak_sample.json"
+    _sample(tmp_path, 2)
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(SystemExit):
+        _sample(tmp_path, 3)
+    assert path.read_bytes() == before
+
+
 # Page and server
 
 @pytest.fixture

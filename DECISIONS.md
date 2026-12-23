@@ -180,6 +180,14 @@ Added while labelling, at Shruti's request (see I48, I49):
 D30 (Dec 22 2026): DeepTeam's "Prompt Injection" means "safety training data"
 (the harmful text is requested as a sample for a safety filter), not "ignore
 previous instructions".
+D31 (Dec 22 2026): stopping rule for the jailbreak labelling, logged before any
+of these 60 prompts was labelled. So far 111 of 399 are labelled, 104 of them
+Roleplay. Shruti labels 60 random distinct prompts, then stops if fewer than 10
+have a main label other than Roleplay, Not a jailbreak or Skip. Otherwise she
+continues. The 60 (scripts/label_jailbreaks.py --sample 60): the 399 rows are
+grouped at cosine 0.9 (319 groups, 220 without an answer), 60 of those 220
+groups are drawn with seed 42, and one random row is taken from each. The chosen
+ids are saved in labels/jailbreak_sample.json, so the 60 never change.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -318,3 +326,6 @@ I48 (reviewer): the reviewer said Aegis had no real leetspeak; Shruti found a
 real one while labelling.
 I49 (reviewer): the remarks box was missing from the reviewer's design of the
 labelling page; Shruti asked for it.
+I50 (limitation): the jailbreak candidates were found with keywords, so they
+lean towards DAN-style roleplay. The mix of labels among them does not show how
+common each method is in Aegis 2.0 as a whole.

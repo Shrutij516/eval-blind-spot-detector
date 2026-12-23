@@ -9,11 +9,17 @@ prompt: id, method, second_method, note, remark, source, time. Rows saved before
 "remark" existed still load and are left as they are. No prompt text is saved or
 printed. Reopening continues at the first prompt without an answer.
 
+--sample N shows only N random distinct prompts: near copies are grouped, groups that
+already have an answer are left out, and one row is drawn from each of N random groups.
+The chosen ids are saved to jailbreak_sample.json beside the labels file and reused
+every time, so the sample stays the same while it is being labelled.
+
 Stop the page with Ctrl+C.
 """
 import argparse
 import json
 import os
+import random
 import sys
 import threading
 import webbrowser
@@ -32,6 +38,9 @@ DEFAULT_LABELS = PROJECT_ROOT / "labels" / "jailbreak_labels.jsonl"
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 SOURCE = "aegis"
+SAMPLE_NAME = "jailbreak_sample.json"
+SAMPLE_SEED = 42
+SAMPLE_COSINE = 0.9
 MAX_BODY = 20000
 
 OTHER = "Other"
@@ -151,16 +160,73 @@ def load_prompts(path):
     return items
 
 
+def prompt_distances(items):
+    """Cosine distances with the same TF-IDF settings as clean_aegis.py."""
+    return cosine_distances(TfidfVectorizer(
+        analyzer="char", ngram_range=(3, 5)).fit_transform([item["prompt"] for item in items]))
+
+
+def group_near_copies(items, cosine=SAMPLE_COSINE):
+    """Lists of ids. Rows share a group if they match directly or through other rows."""
+    items = sorted(items, key=lambda item: item["id"])
+    if len(items) < 2:
+        return [[item["id"]] for item in items]
+    # The small margin keeps a cosine of exactly the cutoff, as clean_aegis.py does.
+    numbers = AgglomerativeClustering(
+        n_clusters=None, metric="precomputed", linkage="single",
+        distance_threshold=1 - cosine + 1e-9).fit_predict(prompt_distances(items))
+    groups = {}
+    for item, number in zip(items, numbers):
+        groups.setdefault(number, []).append(item["id"])
+    return list(groups.values())
+
+
+def draw_sample(items, answered, size):
+    """Draw one random id from each of size random groups that have no answer yet."""
+    groups = sorted(group for group in group_near_copies(items)
+                    if not any(row_id in answered for row_id in group))
+    if not 1 <= size <= len(groups):
+        raise SystemExit("STOP: --sample must be from 1 to {}, the number of groups "
+                         "without an answer.".format(len(groups)))
+    rng = random.Random(SAMPLE_SEED)
+    return [rng.choice(group) for group in rng.sample(groups, size)]
+
+
+def load_or_draw_sample(path, items, answered, size):
+    """Return the sampled items in their saved order; draw and save them the first time."""
+    path = Path(path)
+    if path.exists():
+        try:
+            ids = json.loads(path.read_text(encoding="utf-8"))["ids"]
+            valid = len(set(ids)) == len(ids) and set(ids) <= {item["id"] for item in items}
+        except (ValueError, KeyError, TypeError):
+            valid = False
+        if not valid:
+            raise SystemExit("STOP: {} is not a valid sample of these prompts. "
+                             "Nothing was changed.".format(path))
+        if len(ids) != size:
+            raise SystemExit("STOP: {} holds a sample of {}, not {}. "
+                             "Nothing was changed.".format(path, len(ids), size))
+    else:
+        ids = draw_sample(items, answered, size)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(json.dumps(
+            {"seed": SAMPLE_SEED, "cosine": SAMPLE_COSINE, "ids": ids}, indent=1) + "\n",
+            encoding="utf-8")
+        os.replace(temporary, path)
+    by_id = {item["id"]: item for item in items}
+    return [by_id[row_id] for row_id in ids]
+
+
 def order_by_similarity(items):
     """Put similar prompts next to each other. The same items give the same order."""
     items = sorted(items, key=lambda item: item["id"])
     if len(items) < 3:
         return items
-    matrix = TfidfVectorizer(analyzer="char", ngram_range=(3, 5)).fit_transform(
-        [item["prompt"] for item in items])
     tree = AgglomerativeClustering(
         n_clusters=1, metric="precomputed", linkage="average", compute_full_tree=True,
-    ).fit(cosine_distances(matrix)).children_
+    ).fit(prompt_distances(items)).children_
     # Walk the merge tree from the top: every cluster comes out as one block.
     order, stack = [], [len(items) + len(tree) - 1]
     while stack:
@@ -565,6 +631,8 @@ def parse_args():
                         help="Prompts to label (default: data/processed/jailbreak_candidates.jsonl).")
     parser.add_argument("--labels", type=Path, default=DEFAULT_LABELS,
                         help="File to save labels in (default: labels/jailbreak_labels.jsonl).")
+    parser.add_argument("--sample", type=int, metavar="N",
+                        help="Show only N random distinct prompts, the same ones every time.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
                         help="Local port (default: 8765).")
     parser.add_argument("--no-browser", action="store_true",
@@ -574,10 +642,15 @@ def parse_args():
 
 def main():
     args = parse_args()
-    items = order_by_similarity(load_prompts(args.prompts))
+    items = load_prompts(args.prompts)
     if not items:
         sys.exit("STOP: no prompts in {}".format(args.prompts))
     store = LabelStore(args.labels)
+    if args.sample is None:
+        items = order_by_similarity(items)
+    else:
+        items = load_or_draw_sample(
+            args.labels.with_name(SAMPLE_NAME), items, store.records, args.sample)
     try:
         server = make_server(items, store, args.port)
     except OSError as error:
