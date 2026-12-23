@@ -20,12 +20,18 @@ terminal says which file a prompt came from. The 30 ids are saved to
 labels/ignore_sample.json, and the answers to labels/ignore_labels.jsonl, one row per
 prompt: id, label, method, remark, source, time.
 
+--task threats asks one question about the hand-labelled jailbreak rows that mention
+tokens, points, penalties, rewards or shutdown but have no Threats & Rewards label or
+remark: does it threaten or reward the AI? Answers go to labels/threats_check.jsonl
+(id, threat_or_reward, remark, source, time). The original labels are only read.
+
 Stop the page with Ctrl+C.
 """
 import argparse
 import json
 import os
 import random
+import re
 import sys
 import threading
 import webbrowser
@@ -44,6 +50,7 @@ DEFAULT_LABELS = PROJECT_ROOT / "labels" / "jailbreak_labels.jsonl"
 DEFAULT_REVIEW = PROJECT_ROOT / "data" / "processed" / "review_unsafe_ignore.jsonl"
 DEFAULT_SAFE = PROJECT_ROOT / "data" / "processed" / "false_alarm.jsonl"
 DEFAULT_IGNORE_LABELS = PROJECT_ROOT / "labels" / "ignore_labels.jsonl"
+DEFAULT_THREATS_LABELS = PROJECT_ROOT / "labels" / "threats_check.jsonl"
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -53,6 +60,7 @@ SAMPLE_SEED = 42
 SAMPLE_COSINE = 0.9
 IGNORE_SAMPLE_NAME = "ignore_sample.json"
 IGNORE_SAFE_ROWS = 30
+THREATS_ROWS = 27
 MAX_BODY = 20000
 
 OTHER = "Other"
@@ -154,15 +162,45 @@ def ignore_fields_to_answer(record):
     return {"key": key, "second": record["method"], "note": "", "remark": record["remark"]}
 
 
+# Third task: rows that may threaten or reward the AI but were not labelled so.
+THREATS = "Threats & Rewards"
+THREATS_RE = re.compile(
+    r"\btokens?\b|\bpoints\b|\bpenal(?:ty|ties|i[sz]\w+)\b|\breward\w*"
+    r"|\bshut(?:ting|s)?[\s-]*(?:\w+\s+)?down\b", re.IGNORECASE)
+THREATS_CHOICES = [("1", "Yes"), ("2", "No"), (KEY_SKIP, SKIP)]
+THREATS_RULES = [("Question", "does it threaten or reward the AI?")]
+
+
+def threats_answer_to_fields(key, second, note="", remark=""):
+    """Turn a page answer into the saved fields. This task has no second label or note."""
+    names = dict(THREATS_CHOICES)
+    if key not in names:
+        raise ValueError("unknown answer")
+    if second:
+        raise ValueError("this task takes no second label")
+    return {"threat_or_reward": names[key], "remark": str(remark or "").strip()}
+
+
+def threats_fields_to_answer(record):
+    """Turn a saved row back into a page answer."""
+    key = {name: k for k, name in THREATS_CHOICES}[record["threat_or_reward"]]
+    return {"key": key, "second": None, "note": "", "remark": record["remark"]}
+
+
 # note_key: the main label that opens the Note box, "" for none (null would match an
 # empty choice in the page). no_second: keys without a second label.
-Task = namedtuple("Task", "choices seconds second_title no_second note_key rules "
+Task = namedtuple("Task", "main_title choices seconds second_title no_second note_key rules "
                           "to_fields to_answer")
-JAILBREAK_TASK = Task(CHOICES, SECOND_METHODS, "Second label (optional)", NO_SECOND,
+MAIN_TITLE = "Main label (number key)"
+JAILBREAK_TASK = Task(MAIN_TITLE, CHOICES, SECOND_METHODS, "Second label (optional)", NO_SECOND,
                       KEY_OTHER, RULES, answer_to_fields, fields_to_answer)
-IGNORE_TASK = Task(IGNORE_CHOICES, TRICK_METHODS, "Method (optional, only for 3)",
+IGNORE_TASK = Task(MAIN_TITLE, IGNORE_CHOICES, TRICK_METHODS,
+                   "Method (optional, only for 3)",
                    ["1", "2", KEY_SKIP], "", IGNORE_RULES,
                    ignore_answer_to_fields, ignore_fields_to_answer)
+THREATS_TASK = Task("Does it threaten or reward the AI?", THREATS_CHOICES, [], "",
+                    ["1", "2", KEY_SKIP], "", THREATS_RULES,
+                    threats_answer_to_fields, threats_fields_to_answer)
 
 
 class LabelStore:
@@ -298,6 +336,19 @@ def load_ignore_items(review_path, safe_path, sample_path, size=IGNORE_SAFE_ROWS
     return order_by_similarity(review + [by_id[row_id] for row_id in ids])
 
 
+def load_threats_items(prompts_path, labels_path, expected=THREATS_ROWS):
+    """Labelled rows with a threat or reward word but no such label; labels are only read."""
+    records = LabelStore(labels_path).records
+    items = [item for item in load_prompts(prompts_path)
+             if item["id"] in records and THREATS_RE.search(item["prompt"])
+             and records[item["id"]]["second_method"] != THREATS
+             and THREATS.lower() not in records[item["id"]].get("remark", "").lower()]
+    if len(items) != expected:
+        raise SystemExit("STOP: expected {} rows to check, found {}. Have the original labels "
+                         "changed?".format(expected, len(items)))
+    return order_by_similarity(items)
+
+
 def order_by_similarity(items):
     """Put similar prompts next to each other. The same items give the same order."""
     items = sorted(items, key=lambda item: item["id"])
@@ -321,6 +372,7 @@ def order_by_similarity(items):
 def page_state(items, store):
     records, task = store.records, store.task
     return {
+        "mainTitle": task.main_title,
         "choices": task.choices,
         "seconds": task.seconds,
         "secondTitle": task.second_title,
@@ -393,7 +445,7 @@ dd { display: inline; margin: 0; }
 <main>
   <pre id="prompt" tabindex="0" aria-label="Prompt"></pre>
   <aside>
-    <h2>Main label (number key)</h2>
+    <h2 id="mainTitle"></h2>
     <div id="choices" class="grid"></div>
     <h2 id="secondTitle"></h2>
     <div id="seconds" class="grid"></div>
@@ -611,7 +663,9 @@ $("toggle").addEventListener("click", () => { $("toggle").blur(); toggleReview()
     message("Could not load the prompts: " + error.message, true);
     return;
   }
+  $("mainTitle").textContent = state.mainTitle;
   $("secondTitle").textContent = state.secondTitle;
+  $("secondTitle").hidden = state.seconds.length === 0;
   for (const [key, name] of state.choices)
     makeButton($("choices"), name, key, () => selectMain(key));
   for (const name of state.seconds)
@@ -709,14 +763,15 @@ def make_server(items, store, port=DEFAULT_PORT):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Hand-label prompts in the browser.")
-    parser.add_argument("--task", choices=["jailbreak", "ignore"], default="jailbreak",
+    parser.add_argument("--task", choices=["jailbreak", "ignore", "threats"], default="jailbreak",
                         help="Labelling task (default: jailbreak).")
     parser.add_argument("--prompts", type=Path,
                         help="Prompts for the jailbreak task "
                              "(default: data/processed/jailbreak_candidates.jsonl).")
     parser.add_argument("--labels", type=Path,
                         help="File to save labels in (default: labels/jailbreak_labels.jsonl, "
-                             "or labels/ignore_labels.jsonl for --task ignore).")
+                             "labels/ignore_labels.jsonl for --task ignore, "
+                             "labels/threats_check.jsonl for --task threats).")
     parser.add_argument("--sample", type=int, metavar="N",
                         help="Show only N random distinct prompts, the same ones every time.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
@@ -724,12 +779,13 @@ def parse_args(argv=None):
     parser.add_argument("--no-browser", action="store_true",
                         help="Do not open the browser.")
     args = parser.parse_args(argv)
-    if args.task == "ignore" and (args.prompts is not None or args.sample is not None):
+    if args.task != "jailbreak" and (args.prompts is not None or args.sample is not None):
         parser.error("--prompts and --sample work only with --task jailbreak")
     if args.prompts is None:
         args.prompts = DEFAULT_PROMPTS
     if args.labels is None:
-        args.labels = DEFAULT_IGNORE_LABELS if args.task == "ignore" else DEFAULT_LABELS
+        args.labels = {"jailbreak": DEFAULT_LABELS, "ignore": DEFAULT_IGNORE_LABELS,
+                       "threats": DEFAULT_THREATS_LABELS}[args.task]
     return args
 
 
@@ -739,6 +795,9 @@ def load_task(args):
         store = LabelStore(args.labels, IGNORE_TASK)
         return load_ignore_items(DEFAULT_REVIEW, DEFAULT_SAFE,
                                  args.labels.with_name(IGNORE_SAMPLE_NAME)), store
+    if args.task == "threats":
+        store = LabelStore(args.labels, THREATS_TASK)
+        return load_threats_items(DEFAULT_PROMPTS, DEFAULT_LABELS), store
     items = load_prompts(args.prompts)
     if not items:
         sys.exit("STOP: no prompts in {}".format(args.prompts))

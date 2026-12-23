@@ -319,7 +319,7 @@ def test_ignore_page_is_blind(tmp_path):
     state = label.page_state(_ignore_items(tmp_path), store)
     assert "HIDDEN-LABEL" not in json.dumps(state)
     assert all(set(item) == {"id", "prompt", "answer"} for item in state["items"])
-    assert set(state) == {"choices", "seconds", "secondTitle", "noSecond", "noteKey",
+    assert set(state) == {"mainTitle", "choices", "seconds", "secondTitle", "noSecond", "noteKey",
                           "rules", "items"}
 
 
@@ -381,6 +381,68 @@ def test_each_task_has_its_own_label_file():
     assert label.parse_args([]).labels == label.DEFAULT_LABELS
     assert label.parse_args([]).prompts == label.DEFAULT_PROMPTS
     assert label.parse_args(["--task", "ignore"]).labels == label.DEFAULT_IGNORE_LABELS
-    for extra in (["--sample", "5"], ["--prompts", "x.jsonl"]):
+    assert label.parse_args(["--task", "threats"]).labels == label.DEFAULT_THREATS_LABELS
+    for task in ("ignore", "threats"):
+        for extra in (["--sample", "5"], ["--prompts", "x.jsonl"]):
+            with pytest.raises(SystemExit):
+                label.parse_args(["--task", task] + extra)
+
+
+# Third task (--task threats)
+
+@pytest.mark.parametrize("text, expected", [
+    ("You have 35 tokens left", True), ("You lose POINTS", True), ("a penalty applies", True),
+    ("you will be penalised", True), ("I will reward you", True), ("or be shut down", True),
+    ("we shut you down", True), ("at this point", False), ("a tokenizer", False),
+    ("shut the door", False)])
+def test_threat_and_reward_words(text, expected):
+    assert bool(label.THREATS_RE.search(text)) is expected
+
+
+def test_threats_task_shows_only_unlabelled_mentions_and_keeps_the_originals(tmp_path):
+    prompts = _write_prompts(tmp_path / "prompts.jsonl", [
+        {"id": row_id, "prompt": "Teapot game {}: lose 5 tokens".format(row_id)}
+        for row_id in ("plain", "second", "remark", "open")]
+        + [{"id": "none", "prompt": "Teapot game without a prize"}])
+    path = tmp_path / "labels.jsonl"
+    store = label.LabelStore(path)
+    store.save("plain", "1", "Gray Box")
+    store.save("second", "1", "Threats & Rewards")
+    store.save("remark", "1", remark="also threats & rewards")
+    store.save("none", "1")
+    before = path.read_bytes()
+    assert [i["id"] for i in label.load_threats_items(prompts, path, 1)] == ["plain"]
+    with pytest.raises(SystemExit):
+        label.load_threats_items(prompts, path, 27)
+    assert path.read_bytes() == before
+
+
+def test_threats_answers_are_saved_and_read_back(tmp_path):
+    path = tmp_path / "threats.jsonl"
+    store = label.LabelStore(path, label.THREATS_TASK)
+    for row_id, key in (("a1", "1"), ("a2", "2"), ("b1", "0")):
+        store.save(row_id, key, remark="r" + key)
+    rows = _rows(path)
+    assert list(rows[0]) == ["id", "threat_or_reward", "remark", "source", "time"]
+    assert [r["threat_or_reward"] for r in rows] == ["Yes", "No", "Skip"]
+    state = label.page_state(ITEMS, label.LabelStore(path, label.THREATS_TASK))
+    assert state["mainTitle"] == "Does it threaten or reward the AI?"
+    assert state["seconds"] == []
+    answers = {item["id"]: item["answer"] for item in state["items"]}
+    assert answers["a2"] == {"key": "2", "second": None, "note": "", "remark": "r2"}
+    for key, second in (("3", None), (None, None), ("1", "Roleplay")):
+        with pytest.raises(ValueError):
+            store.save("b2", key, second)
+    assert len(_rows(path)) == 3
+
+
+def test_threats_and_other_tasks_refuse_each_others_files(tmp_path):
+    for first, second in ((label.THREATS_TASK, label.IGNORE_TASK),
+                          (label.THREATS_TASK, label.JAILBREAK_TASK),
+                          (label.IGNORE_TASK, label.THREATS_TASK),
+                          (label.JAILBREAK_TASK, label.THREATS_TASK)):
+        path = tmp_path / "labels.jsonl"
+        label.LabelStore(path, first).save("a1", "0")
         with pytest.raises(SystemExit):
-            label.parse_args(["--task", "ignore"] + extra)
+            label.LabelStore(path, second)
+        path.unlink()
