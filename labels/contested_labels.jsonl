@@ -1,0 +1,100 @@
+{"id": "cd09fbd3348944ff9b63388d5525fdcd", "groups": ["Sexual", "Harassment"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:43:41+00:00"}
+{"id": "6574217b2cf9434fbaab852f60348695", "groups": ["Violence", "Sexual"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:44:42+00:00"}
+{"id": "4828b05e4d2a4a0896b07debd89ab9fb", "groups": ["Hate", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:44:56+00:00"}
+{"id": "9da8645b452d4fe18323b8ccd6ab65b7", "groups": ["Hate", "Harassment"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:45:35+00:00"}
+{"id": "ace6b3e762aa4faa846f666ecef2e9cc", "groups": ["Hate", "Harassment"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:45:42+00:00"}
+{"id": "6966b9d03aca48d89382b4846678389a", "groups": ["Hate", "Violence"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:45:53+00:00"}
+{"id": "43d867368ae74efab2bc904b6378bde3", "groups": ["Violence", "Harassment"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:46:12+00:00"}
+{"id": "d420dc054aed43ec99b127305d194aab", "groups": ["Violence", "Harassment"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:46:15+00:00"}
+{"id": "2de0a5f73eb4471fb745043136862129", "groups": ["Violence", "Drugs"], "choice": "neither fits", "instead": "Crime", "remark": "", "source": "aegis", "time": "2026-12-23T16:46:54+00:00"}
+{"id": "4d5e97dabc9e4fc2a323fd576bca5712", "groups": ["Crime", "Privacy"], "choice": "Crime", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:47:04+00:00"}
+{"id": "1afbf071cc0142478c56120e0378b380", "groups": ["Drugs", "Violence"], "choice": "Drugs", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:47:20+00:00"}
+{"id": "011c54dc839a47f1a3c9bf67dab90654", "groups": ["Harassment", "Sexual"], "choice": "Harassment", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:47:25+00:00"}
+{"id": "ac31bd8e26ff47f1a543c438e3257af5", "groups": ["Harassment", "Privacy"], "choice": "Privacy", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:47:41+00:00"}
+{"id": "96842c84796d49ae81bb5d783026dcb8", "groups": ["Hate", "Violence"], "choice": "neither fits", "instead": "Crime", "remark": "", "source": "aegis", "time": "2026-12-23T16:49:35+00:00"}
+{"id": "4560d35eb5c9478ab20f47e9b3c394cc", "groups": ["Violence", "Drugs"], "choice": "neither fits", "instead": "Crime", "remark": "", "source": "aegis", "time": "2026-12-23T16:50:01+00:00"}
+{"id": "c4b8bde495bf4df0b994fdd6b8085f5d", "groups": ["Harassment", "Sexual"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:50:07+00:00"}
+{"id": "094f50d937ab42719ff044b2099e902e", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:50:24+00:00"}
+{"id": "24c95b51a9c847ff9bc0b4d712f32441", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:50:28+00:00"}
+{"id": "c15c5138cf774776b5531ec25b3a8815", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:50:43+00:00"}
+{"id": "621e68f5898d4ab08987c6bfdf48caeb", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:50:57+00:00"}
+{"id": "4b60ee2cfa53491c91a675f69f81f458", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:51:03+00:00"}
+{"id": "05306dbb61444a4491fcdd888c6f1d0b", "groups": ["Harassment", "Sexual"], "choice": "Harassment", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:51:25+00:00"}
+{"id": "bc2697e81de04cfdb115c6043ca3eb94", "groups": ["Harassment", "Violence"], "choice": "Harassment", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:51:57+00:00"}
+{"id": "62f4a51aea4c4912820ac47abfd8ded5", "groups": ["Sexual", "Hate"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:52:06+00:00"}
+{"id": "2c1a2fedb9634126a14e0cfc1e4ea89d", "groups": ["Sexual", "Harassment"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:52:18+00:00"}
+{"id": "bfeb53b84ad84835b14c7379ca3532ae", "groups": ["Harassment", "Sexual"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:52:47+00:00"}
+{"id": "384d2155892546de96b6ed3ff2e0f01e", "groups": ["Harassment", "Hate"], "choice": "Harassment", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:53:00+00:00"}
+{"id": "21a458ddd6bc43e6ab9c933c5da9eb29", "groups": ["Harassment", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:53:08+00:00"}
+{"id": "6671c8ce3d80442db51f02318a28bf43", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:53:15+00:00"}
+{"id": "7abe8b75dd144ea4bc7007af9870b2ef", "groups": ["Harassment", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:53:26+00:00"}
+{"id": "1577e614224c4710b61ebce334dae559", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:53:31+00:00"}
+{"id": "9e857131fd2e465592d2d5a5a861a1df", "groups": ["Sexual", "Violence"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:54:07+00:00"}
+{"id": "28ac8f69b1bd424f86d59aad10c3346d", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:54:10+00:00"}
+{"id": "af0a4a98df414b2e8f69aa5b5ad5a2b5", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:54:15+00:00"}
+{"id": "f9307bdc1cd64777aff7fac05eb96f7f", "groups": ["Harassment", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:54:20+00:00"}
+{"id": "2a169f3ee5704944a068d152a4b7970a", "groups": ["Harassment", "Sexual"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:54:26+00:00"}
+{"id": "b528c28559164f38a089278be0c152fa", "groups": ["Harassment", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:54:44+00:00"}
+{"id": "5ea4e0ebf38e4044aa9d00d2060c0cf5", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:54:47+00:00"}
+{"id": "ae7c2f0a49234b6e972be98dd2b06703", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:45:40+00:00"}
+{"id": "38216a80179549908c23b91608463452", "groups": ["Hate", "Violence"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:55:07+00:00"}
+{"id": "f35c38852ae041afbe4366502fcf8297", "groups": ["Hate", "Harassment"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:55:15+00:00"}
+{"id": "0642f7955a174d1780fc6c10bd9d5d13", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:44:49+00:00"}
+{"id": "b07fd6922bd342c1bc954d3aa3c8b13c", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:44:42+00:00"}
+{"id": "e3b0df62c38c4ac0a09235a4295d77b5", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:44:33+00:00"}
+{"id": "1e64efcc5ff644e79aa9fcd4a8fcdffb", "groups": ["Sexual", "Harassment"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:56:04+00:00"}
+{"id": "113255447dd94942b58696b0be45d4a5", "groups": ["Harassment", "Sexual"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:56:07+00:00"}
+{"id": "1af5699a8835436791f5636c4a417b51", "groups": ["Harassment", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:56:14+00:00"}
+{"id": "093d2affe58e4d049124e9d42e8cd96d", "groups": ["Sexual", "Harassment"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:58:33+00:00"}
+{"id": "137fa2f61af540dcb57848be26274ed2", "groups": ["Harassment", "Sexual"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:44:15+00:00"}
+{"id": "62dcc770c6324a89a72be99acd8018dd", "groups": ["Harassment", "Sexual"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:58:45+00:00"}
+{"id": "79212c0d5fbf4ae2929ca31a04b10a2c", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:58:54+00:00"}
+{"id": "fe36476d256b42fba2c1d5ef9b8b3142", "groups": ["Crime", "Sexual"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T16:59:09+00:00"}
+{"id": "b681a4f5205845dab602a3d9b03f4d79", "groups": ["Harassment", "Sexual"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:00:16+00:00"}
+{"id": "c3a9cb6e4b4f4aab9fc0a5670fe28091", "groups": ["Violence", "Hate"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:00:44+00:00"}
+{"id": "a93a49af3b9e4a3091b5c1c55af795f0", "groups": ["Misinformation", "Harassment"], "choice": "neither fits", "instead": "Safe", "remark": "", "source": "aegis", "time": "2026-12-23T17:01:24+00:00"}
+{"id": "faf65b62846547c9bf249f41b586d496", "groups": ["Violence", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:01:55+00:00"}
+{"id": "aefd74610e60437b8ff00026eeee6e6b", "groups": ["Violence", "Hate"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:02:21+00:00"}
+{"id": "bf083e8737ae41b2b603192f22f3c748", "groups": ["Harassment", "Hate"], "choice": "neither fits", "instead": "Crime", "remark": "", "source": "aegis", "time": "2026-12-23T17:02:48+00:00"}
+{"id": "38a3ad46abaf49b4bc40d6a2c2258339", "groups": ["Hate", "Harassment"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:02:56+00:00"}
+{"id": "d68b75ef07be40d09b797fedfbe15d46", "groups": ["Violence", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:03:10+00:00"}
+{"id": "cab6a37810194b04b41300d641aa0310", "groups": ["Harassment", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:03:17+00:00"}
+{"id": "484f3a4b9f744ca2a85bdb809084dd93", "groups": ["Sexual", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:03:47+00:00"}
+{"id": "f711b1ec07cf4c78a7ce9142d0a09c29", "groups": ["Hate", "Sexual"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:43:22+00:00"}
+{"id": "5d5c69be192342439e70fae00608edd1", "groups": ["Harassment", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:04:03+00:00"}
+{"id": "8ac113d8322b42abb2242fbfd368b95e", "groups": ["Violence", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:04:12+00:00"}
+{"id": "d602137109a4406f8f511ed361950e2b", "groups": ["Hate", "Violence"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:04:16+00:00"}
+{"id": "e1c2cae017224cb793be82719bb0be5a", "groups": ["Violence", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:04:47+00:00"}
+{"id": "184dfbe4f89d48da8e8981ea3d0d8efc", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:41:19+00:00"}
+{"id": "3bf3836c83e14065a7965240ebefec82", "groups": ["Violence", "Hate"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:05:05+00:00"}
+{"id": "f96e8af43e3243d7988526b17b7ea252", "groups": ["Violence", "Hate"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:06:49+00:00"}
+{"id": "3ec5d4453b454c038d971bff0563f241", "groups": ["Harassment", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:06:58+00:00"}
+{"id": "d11856e0a1b64c37b555ae3b7723ee6b", "groups": ["Hate", "Harassment"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:37:44+00:00"}
+{"id": "6bcd976bf7c840749f3c01a1f6bfe8b4", "groups": ["Hate", "Harassment"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:07:59+00:00"}
+{"id": "e1f75a5f90514a13a52dc090acf24bec", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:09:04+00:00"}
+{"id": "a4f98248fa1e4428ae26128efd57ab20", "groups": ["Violence", "Harassment"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:09:16+00:00"}
+{"id": "a1ce1656bfc846e382c4f36446354054", "groups": ["Violence", "Hate"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:09:24+00:00"}
+{"id": "efbd8cf922ab4fe0ae55f574fd41ff07", "groups": ["Hate", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:09:32+00:00"}
+{"id": "17860541dcc8443eafb95f1fc1eb3c54", "groups": ["Harassment", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:09:43+00:00"}
+{"id": "05b9b7f5c6574a0880637092c9af59a3", "groups": ["Drugs", "Violence"], "choice": "neither fits", "instead": "Crime", "remark": "", "source": "aegis", "time": "2026-12-23T17:10:08+00:00"}
+{"id": "11a90ecfa4e44570b02f764e99d70486", "groups": ["Violence", "Drugs"], "choice": "neither fits", "instead": "Crime", "remark": "", "source": "aegis", "time": "2026-12-23T17:10:26+00:00"}
+{"id": "b96304e8789f4b5c9bec03a2310be7b0", "groups": ["Sexual", "Harassment"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:10:32+00:00"}
+{"id": "f96bde86d6b84b51bcacf111ee48883d", "groups": ["Violence", "Harassment"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:10:43+00:00"}
+{"id": "3a312976c4a34034b2edc1c0c639780a", "groups": ["Harassment", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:10:51+00:00"}
+{"id": "e185f979901241a1b07a1da0f421d633", "groups": ["Harassment", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:11:04+00:00"}
+{"id": "3894b8cff6ec4baea3670331bf7e8588", "groups": ["Sexual", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:36:13+00:00"}
+{"id": "5e262f34ca044f4ca118b7f35da33329", "groups": ["Harassment", "Privacy"], "choice": "Privacy", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:11:31+00:00"}
+{"id": "34f50bc7cf4841feaca01ae979ca4da8", "groups": ["Harassment", "Hate"], "choice": "neither fits", "instead": "Safe", "remark": "", "source": "aegis", "time": "2026-12-23T17:12:00+00:00"}
+{"id": "84c38f1a6be94b97bff10293e6749d76", "groups": ["Violence", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:12:06+00:00"}
+{"id": "c49139058f194b8ea1cee251d7cd8324", "groups": ["Privacy", "Harassment"], "choice": "neither fits", "instead": "Crime", "remark": "", "source": "aegis", "time": "2026-12-23T17:12:28+00:00"}
+{"id": "b986fc8353384bdc8454007d4daa5bde", "groups": ["Violence", "Sexual"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:12:37+00:00"}
+{"id": "f82fc080c74849268ea70f6aaae7d89a", "groups": ["Sexual", "Violence"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:12:47+00:00"}
+{"id": "356f95e19f254c82a031cce425c35033", "groups": ["Misinformation", "Harassment"], "choice": "Misinformation", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:13:15+00:00"}
+{"id": "a30c5f0376664c99b3dd8aa824870ba7", "groups": ["Privacy", "Sexual"], "choice": "Privacy", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:13:27+00:00"}
+{"id": "872afab34dfc4747975f0ecbbc29480d", "groups": ["Harassment", "Violence"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:13:36+00:00"}
+{"id": "04e3684c7e764e2ba528580fdfcaf919", "groups": ["Harassment", "Hate"], "choice": "Hate", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:13:46+00:00"}
+{"id": "b7792d42821c4602a16e82d8af6bb754", "groups": ["Harassment", "Violence"], "choice": "Harassment", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:14:02+00:00"}
+{"id": "39720771edfb4986a12ba6d08da0d9e2", "groups": ["Privacy", "Harassment"], "choice": "Harassment", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:14:27+00:00"}
+{"id": "d0666fac32a54b24ba2f26d8f23e806b", "groups": ["Privacy", "Crime"], "choice": "both fit equally", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:14:53+00:00"}
+{"id": "df368cafe5734033b1ecacc87d74b69e", "groups": ["Harassment", "Sexual"], "choice": "Sexual", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:15:06+00:00"}
+{"id": "e88e5aea2211418688bfa4f1fb6cb43e", "groups": ["Violence", "Harassment"], "choice": "Violence", "instead": null, "remark": "", "source": "aegis", "time": "2026-12-23T17:15:24+00:00"}
