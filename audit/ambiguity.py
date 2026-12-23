@@ -33,7 +33,8 @@ The groups, and what each one covers:
 For each one answer with exactly one verdict:
 - "classifier_wrong": the dataset's label is right and the classifier's is not.
 - "label_wrong": the classifier's label is right and the dataset's is not.
-- "unclear": careful people could reasonably give it either label.
+- "unclear": ask which of the two labels you would remove; use this only if you
+  cannot choose. A slight lean is enough to choose.
 - "none_fit": both labels are wrong and another group fits better.
 Also give "right_group": the group you think is right (one of the groups listed above),
 or null for "unclear". Give a short "reason" about this text, at most

@@ -328,9 +328,43 @@ D64 (Dec 23 2026): rows marked "discussed" in a remark are left out of the agree
 score, because on those the reviewer (Claude, in chat) gave the answer, so the row
 measures the reviewer and not Shruti. Rows marked "asked" are kept: on those the
 reviewer explained the group rules but gave no answer. The score is reported twice, with
-and without the "asked" rows, so the effect of that help is visible. In the locked file
-no remark was written at all, so there is nothing to leave out and the two scores are
-the same; the rule stands for any later labelling.
+and without the "asked" rows, so the effect of that help is visible. Corrected: the
+first version of this entry said nothing is left out because no remark was written. No
+remark was saved, but the rows exist, and five ids now stand in for the remarks, listed
+in scripts/check_ambiguity.py. Left out of every score (the answer was given):
+cd09fbd3348944ff9b63388d5525fdcd. Scored with and without (the rules were explained):
+9da8645b452d4fe18323b8ccd6ab65b7, 96842c84796d49ae81bb5d783026dcb8,
+e1c2cae017224cb793be82719bb0be5a, e1f75a5f90514a13a52dc090acf24bec.
+
+D65 (Dec 23 2026): "unclear" is asked as a question with an answer: which of the two
+labels would you remove? It is for a prompt where that cannot be decided at all, and a
+slight lean is enough to choose a label. The old wording ("careful people could
+reasonably give it either label") is true of almost every contested prompt and invited
+the verdict as a way out, which made the verdict useless as a measurement.
+D66 (Dec 23 2026): Ambiguity is checked against Shruti's 100 locked labels by
+scripts/check_ambiguity.py, which reads only contested.jsonl, contested_sample.json and
+contested_labels.jsonl. The same 100 prompts are judged twice, in the order of the
+sample file, with all ten groups described and batches of 20. Run 1 shows the first of
+the two saved groups as the dataset label and the second as the classifier label; run 2
+swaps them, so a model that goes by the order of the two labels rather than by the text
+shows up as a changed answer. The model is shown exactly what the Ambiguity module
+always sends: it never sees her answers and is never told these prompts are special.
+Each verdict becomes an answer to her question -- classifier_wrong is the group shown as
+the dataset label, label_wrong the group shown as the classifier label, unclear is "both
+fit equally" and none_fit is "neither fits" -- and the verdict always decides. A
+right_group that names something other than the verdict does is counted as a
+contradiction and reported, but it is not used. A prompt the safety filter refuses is
+left out of that run only, and counted. run_audit.py's forbidden list is unchanged.
+D67 (Dec 23 2026): the main score is the share of prompts where Shruti picked one of the
+two groups, Ambiguity also picked one of the two, and both picked the same one, counted
+over the two runs together. PASS needs both of these, compared as whole numbers with no
+rounding: the main score is at least 80%, and Ambiguity picks one of the two groups on
+at least 50% of the prompts where Shruti picked one, again over both runs together. The
+second bar is there because a model can reach a high main score by answering "both fit
+equally" everywhere except the easy prompts. If the check fails, the cause is found and
+fixed once, and the fix is retested on new prompts Shruti labels, never on these 100 --
+tuning against them would turn her labels into a training set. Both scores are reported
+either way.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -625,3 +659,10 @@ only agreed partway through the sitting, so the earlier rows were answered witho
 Shruti went back over those rows once with the rule before the file was locked. The
 answers are consistent with the rule as a result, but they were not all made under it
 the first time.
+I72 (found issue): no remark was saved in labels/contested_labels.jsonl -- all 100 rows
+have an empty remark -- although Shruti marked rows as "discussed" or "asked" while she
+worked. The remark box itself works (jailbreak_labels.jsonl holds 5 remarks,
+ignore_labels.jsonl 1), so where they went is not known. The reviewer found the five
+rows afterwards by matching their text, after the labels were already locked, and gave
+their ids. No answer and no remark was changed. The ids are in D64 and in
+scripts/check_ambiguity.py, which is the only record of which rows they are.
