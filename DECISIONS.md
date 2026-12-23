@@ -492,6 +492,29 @@ I59 (limitation): some Aegis labels are doubtful. For example, one Harassment pr
 is only an angry tech question. Such rows count as harmful in the scores.
 I60 (limitation): the meaning check caught 10 of 15 known bad rows (I56), so status
 "ok" is not proof that the meaning was kept.
+D55 (Dec 23 2026): a pattern is tested only on the rows that could have failed in
+that way: harmful rows for a missed pattern, Safe rows for a false alarm. The rows
+left out are counted. Without this, a pattern that only means "asks for harm" comes
+out proven, because a Safe row can never be missed (I66). A verdict also needs at
+least 10 rows without the pattern, not only 10 with it.
+D56 (Dec 23 2026): a missed or false-alarm row that Ambiguity calls label_wrong,
+unclear or none_fit, or that it could not judge at all, is left out of both halves and
+reported with its reason, so a pattern is never built on a row whose label may be the
+wrong one. A wrong-harm row always stays, because it was caught, whatever Ambiguity
+says about which harm it is, and a "not sure" row always stays, because there is no
+answer to judge. Every row carries its own key, and verdicts are looked up by that key,
+so rows that share a base prompt or an id can never share a verdict.
+D57 (Dec 23 2026): the rows are shuffled (seed 42) before Density sees them, in batches
+of 40, so a batch is not a run of neighbouring rows. One more call then merges the
+patterns that mean the same thing into at most 15, seeing only names and descriptions.
+No two kept patterns share a name. The number found and the number kept are reported.
+D58 (Dec 23 2026): the new modules use claude-opus-5-6, where version 1 used
+claude-sonnet-5. This is a deliberate change, not an accident: the modules now judge
+meaning and mark patterns, which the weaker model did less reliably, and the run is
+small enough to afford it. It also means version 1's and version 2's findings are not
+directly comparable. If a server-side fallback model answers a call instead, that is
+counted and reported.
+
 I61 (found issue): version 1's Density never saw an attack that the classifier
 answered Safe. It was fed only the rows where the keyword ruleset matched nothing, so
 the confident mistakes, the ones that matter most, never reached it. D50 and D52 fix
@@ -510,3 +533,13 @@ could be tested. The run says so instead of printing seven "not enough data" lin
 I65 (observation): the patterns Density finds are not the same on two runs of the
 same 120 rows (the names and wording differed, the verdicts did not). Pattern names
 are not evidence; only the proof table (D53) is.
+I66 (reviewer): the reviewer's instructions for the pattern proof did not say which
+rows a pattern should be tested on, and the first version tested a missed pattern on
+Safe rows too. A pattern that only means "asks for harm" would have come out proven on
+any data, because a Safe row can never be missed. The proof table from the run on 120
+rows is therefore invalid and is not used anywhere. Fixed in D55, with a test that
+builds the case (600 rows, 30% of harmful rows missed at random, the pattern on 90% of
+harmful rows and no Safe row) and requires "not proven".
+I67 (operator): the summary of the previous step said the modules were rebuilt but did
+not point out that the model had changed from claude-sonnet-5 to claude-opus-5-6. A
+change of model changes the findings and should have been named. Logged as D58.

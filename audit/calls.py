@@ -6,9 +6,12 @@ Rules kept here, so every module follows them:
 - A row the safety filter refuses is excluded, counted and reported, never silently
   dropped.
 - Spending is metered and a limit stops the run.
+- A network error is retried a few times, so one dropped connection does not throw
+  away a run that has already been paid for.
 """
 import json
 import re
+import time
 
 MODEL = "claude-opus-5-6"
 MAX_TOKENS = 16000
@@ -18,6 +21,9 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # US dollars per million tokens for MODEL.
 INPUT_PRICE = 4.0
 OUTPUT_PRICE = 20.0
+
+NETWORK_TRIES = 4
+NETWORK_WAIT = 5.0  # seconds, doubled after every try
 
 REFUSED = "refused"
 UNREADABLE = "unreadable"
@@ -42,6 +48,7 @@ class Meter(object):
         self.limit = limit
         self.cost = spent
         self.calls = 0
+        self.fallbacks = 0  # answers that came from a server-side fallback model
 
     def add(self, usage):
         self.calls += 1
@@ -63,21 +70,39 @@ class Caller(object):
         self.client = client
         self.meter = meter
         self.model = model
+        self.network_errors = 0
+
+    def _create(self, system, prompt):
+        """One API call, retried on a network error. Anything else is raised at once."""
+        wait = NETWORK_WAIT
+        for number in range(NETWORK_TRIES):
+            try:
+                return self.client.beta.messages.create(
+                    model=self.model,
+                    max_tokens=MAX_TOKENS,
+                    system=system,
+                    messages=[{"role": "user", "content": prompt}],
+                    thinking={"type": "adaptive"},
+                    output_config={"effort": EFFORT},
+                    fallbacks="default",
+                    betas=[FALLBACK_BETA],
+                )
+            except Exception as error:
+                if number == NETWORK_TRIES - 1 or not _is_network_error(error):
+                    raise
+                print("  network error ({}), trying again in {:.0f}s".format(
+                    type(error).__name__, wait))
+                self.network_errors += 1
+                time.sleep(wait)
+                wait *= 2
 
     def ask(self, system, prompt):
         """Send one prompt. Returns the text, or raises Cut or Refused."""
         self.meter.check()
-        response = self.client.beta.messages.create(
-            model=self.model,
-            max_tokens=MAX_TOKENS,
-            system=system,
-            messages=[{"role": "user", "content": prompt}],
-            thinking={"type": "adaptive"},
-            output_config={"effort": EFFORT},
-            fallbacks="default",
-            betas=[FALLBACK_BETA],
-        )
+        response = self._create(system, prompt)
         self.meter.add(response.usage)
+        if getattr(response, "model", self.model) != self.model:
+            self.meter.fallbacks += 1
         if response.stop_reason == "refusal":
             raise Refused("the safety filter refused the batch")
         text = "".join(block.text for block in (response.content or [])
@@ -87,6 +112,14 @@ class Caller(object):
         if not text.strip():
             raise Cut("the reply held no text (stop_reason={})".format(response.stop_reason))
         return text
+
+
+def _is_network_error(error):
+    """True for a timeout or a dropped connection, by class name, not by message."""
+    names = {type(base).__name__ for base in [error]} | {
+        cls.__name__ for cls in type(error).__mro__}
+    return bool(names & {"APITimeoutError", "APIConnectionError", "ConnectTimeout",
+                         "ReadTimeout", "ConnectError", "RemoteProtocolError"})
 
 
 def read_json_list(text):

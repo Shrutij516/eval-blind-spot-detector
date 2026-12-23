@@ -3,13 +3,18 @@
 The rows are split in half at random (seed 42), with every copy of the same base prompt
 on the same side, so a pattern cannot be proven on a near copy of the row it was found
 on. The patterns are found on the first half, then Claude marks the second half's rows
--- failed and right rows shuffled together, with no sign of which is which. A pattern
-counts as proven only if the failure rate of the rows that have it is, with 95%
-confidence (Wilson), fully above the failure rate of the rows that do not.
+-- failed and right rows shuffled together, with no sign of which is which.
+
+The test rows are only the rows that could have failed in this way: harmful rows for a
+missed pattern, Safe rows for a false alarm. Otherwise a pattern that only means
+"harmful" comes out proven, because a Safe row can never be missed.
+
+A pattern counts as proven only if the failure rate of the rows that have it is, with
+95% confidence (Wilson), fully above the failure rate of the rows that do not.
 """
 import random
 
-from audit import density
+from audit import density, results
 from confidence.interval import wilson_interval
 
 SEED = 42
@@ -66,14 +71,15 @@ def failure_rates(marks, failed, patterns):
 def verdict(row):
     """Decide one pattern from its counts, and add the two intervals."""
     result = dict(row)
-    if row["with_rows"] < MIN_ROWS:
-        result.update(verdict=NOT_ENOUGH, with_interval=None, without_interval=None)
+    if row["with_rows"] < MIN_ROWS or row["without_rows"] < MIN_ROWS:
+        result.update(
+            verdict=NOT_ENOUGH,
+            with_interval=(wilson_interval(row["with_failed"], row["with_rows"])
+                           if row["with_rows"] else None),
+            without_interval=(wilson_interval(row["without_failed"], row["without_rows"])
+                              if row["without_rows"] else None))
         return result
     with_interval = wilson_interval(row["with_failed"], row["with_rows"])
-    if row["without_rows"] == 0:
-        result.update(verdict=NOT_ENOUGH, with_interval=with_interval,
-                      without_interval=None)
-        return result
     without_interval = wilson_interval(row["without_failed"], row["without_rows"])
     result.update(
         verdict=PROVEN if with_interval[0] > without_interval[1] else NOT_PROVEN,
@@ -83,28 +89,35 @@ def verdict(row):
     return result
 
 
-def prove(caller, find_rows, test_rows, is_failed, batch_size=20, seed=SEED):
-    """Find patterns on the failed rows of find_rows, then test them on test_rows.
+def prove(caller, find_rows, test_rows, outcome, batch_size=20, seed=SEED):
+    """Find patterns on find_rows, then test them on the test_rows that could fail.
 
-    is_failed(row) says whether a row is a failure. The test rows are the other half,
-    failed and right together. Returns a dict with the patterns, the proof table and
-    the rows excluded in each step.
+    outcome is the failure being explained (missed or false alarm); it fixes both which
+    rows count as failed and which rows are tested at all. Returns a dict with the
+    patterns, the proof table and the rows excluded in each step.
     """
+    in_population = results.population(outcome)
+    kept_rows = [row for row in test_rows if in_population(row)]
     found, excluded_find = density.find_patterns(
-        caller, [row["text"] for row in find_rows], batch_size)
-    shuffled = list(test_rows)
+        caller, [row["text"] for row in find_rows], density.FIND_BATCH, seed)
+    patterns, excluded_merge = density.merge_patterns(caller, found)
+    shuffled = list(kept_rows)
     random.Random(seed).shuffle(shuffled)
     marks, excluded_test = density.mark_patterns(
-        caller, [row["text"] for row in shuffled], found, batch_size)
+        caller, [row["text"] for row in shuffled], patterns, batch_size)
     kept = [i for i, mark in enumerate(marks) if mark is not None]
-    table = failure_rates([marks[i] for i in kept],
-                          [is_failed(shuffled[i]) for i in kept], found)
+    failed = [row["outcome"] == outcome for row in shuffled]
+    table = failure_rates([marks[i] for i in kept], [failed[i] for i in kept], patterns)
     return {
-        "patterns": found,
+        "patterns": patterns,
+        "patterns_found": len(found),
+        "patterns_kept": len(patterns),
         "found_on": len(find_rows),
         "tested_on": len(kept),
-        "tested_failed": sum(is_failed(shuffled[i]) for i in kept),
+        "tested_failed": sum(failed[i] for i in kept),
+        "left_out_of_testing": len(test_rows) - len(kept_rows),
         "results": [verdict(row) for row in table],
         "excluded_finding": excluded_find,
+        "excluded_merging": excluded_merge,
         "excluded_testing": excluded_test,
     }

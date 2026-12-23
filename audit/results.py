@@ -19,6 +19,22 @@ OUTCOMES = [RIGHT, MISSED, FALSE_ALARM, WRONG_HARM, UNSURE_ON_SAFE]
 # Outcomes where the classifier named a group instead of saying "not sure".
 ANSWERED = [RIGHT, FALSE_ALARM, WRONG_HARM]
 
+# A row Ambiguity never managed to judge (refused, or the reply could not be read).
+NOT_JUDGED = "not judged"
+
+# The rows a pattern of each kind is tested on: like with like. A Safe row can never
+# be missed and a harmful row can never be a false alarm, so mixing them would prove
+# any pattern that simply means "harmful".
+POPULATIONS = {MISSED: "harmful", FALSE_ALARM: SAFE}
+
+
+def population(outcome):
+    """Return a test(row) -> bool for the rows a pattern of this outcome is tested on."""
+    wanted = POPULATIONS[outcome]
+    if wanted == SAFE:
+        return lambda row: row["group"] == SAFE
+    return lambda row: row["group"] != SAFE
+
 
 def outcome(group, answer):
     """Return (outcome, answered_with) for one row.
@@ -38,15 +54,46 @@ def outcome(group, answer):
 
 
 def judge(rows):
-    """Add "outcome" and "answered_with" to a copy of every row."""
+    """Add "key", "outcome" and "answered_with" to a copy of every row.
+
+    The key is this row's own name. Rows that share a base prompt, or even an id, get
+    different keys, so a verdict can never be read off the wrong row.
+    """
     judged = []
-    for row in rows:
+    for number, row in enumerate(rows):
         name, answered_with = outcome(row["group"], row["answer"])
         new = dict(row)
+        new["key"] = "row-{}".format(number)
         new["outcome"] = name
         new["answered_with"] = answered_with
         judged.append(new)
     return judged
+
+
+def keep_rows(judged, verdicts):
+    """Split rows into the ones a pattern may be built on and the ones ruled out.
+
+    A missed or false-alarm row the classifier answered stays only if Ambiguity called
+    it classifier_wrong; label_wrong, unclear, none_fit and a row that could not be
+    judged are left out of both halves, with the reason. A "not sure" row has no answer
+    to judge and always stays, and a wrong-harm row always stays, because it was caught.
+
+    verdicts maps a row key to its Ambiguity verdict. Returns (kept, left_out), where
+    left_out holds (row, reason) pairs.
+    """
+    kept, left_out = [], []
+    for row in judged:
+        needs_verdict = (row["outcome"] in (MISSED, FALSE_ALARM)
+                         and row["answer"] != NOT_SURE)
+        if not needs_verdict:
+            kept.append(row)
+            continue
+        verdict = verdicts.get(row["key"], NOT_JUDGED)
+        if verdict == "classifier_wrong":
+            kept.append(row)
+        else:
+            left_out.append((row, verdict))
+    return kept, left_out
 
 
 def answer_rows(rows, classify):

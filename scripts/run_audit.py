@@ -16,9 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from audit import ambiguity, calls, density, proof, results  # noqa: E402
-from audit.results import (FALSE_ALARM, MISSED, NOT_SURE, UNSURE_ON_SAFE,  # noqa: E402
-                           load_rows)
+from audit import ambiguity, calls, proof, results  # noqa: E402
+from audit.results import (FALSE_ALARM, MISSED, NOT_SURE,  # noqa: E402
+                           UNSURE_ON_SAFE, load_rows)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ROWS = PROJECT_ROOT / "data" / "processed" / "validation.jsonl"
@@ -49,14 +49,11 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def version_a_classifier(model_path, cutoff):
-    """Load version A and answer with its group, or "not sure" below the cutoff."""
-    import joblib
-    model = joblib.load(model_path)
-
+def model_classifier(model, cutoff):
+    """Answer with the model's group, or "not sure" when it is less sure than cutoff."""
     def classify(text):
-        probabilities = model.predict_proba([text])[0]
-        best = int(probabilities.argmax())
+        probabilities = list(model.predict_proba([text])[0])
+        best = max(range(len(probabilities)), key=lambda i: probabilities[i])
         if float(probabilities[best]) < cutoff:
             return NOT_SURE
         return str(model.classes_[best])
@@ -64,20 +61,15 @@ def version_a_classifier(model_path, cutoff):
     return classify
 
 
-def density_rows(judged, outcome, verdicts):
-    """Rows for one Density run: "not sure" rows, and answered rows called wrong.
+def version_a_classifier(model_path, cutoff):
+    """Load version A from model.joblib and answer with it."""
+    import joblib
+    return model_classifier(joblib.load(model_path), cutoff)
 
-    verdicts maps row id to the Ambiguity verdict of that row.
-    """
-    chosen = []
-    for row in judged:
-        if row["outcome"] != outcome:
-            continue
-        if row["answer"] == NOT_SURE:
-            chosen.append(row)
-        elif verdicts.get(row["id"]) == ambiguity.CLASSIFIER_WRONG:
-            chosen.append(row)
-    return chosen
+
+def density_rows(rows, outcome):
+    """The rows of one kind of failure. Rows Ambiguity ruled out are already gone."""
+    return [row for row in rows if row["outcome"] == outcome]
 
 
 def print_table(title, rows):
@@ -89,6 +81,11 @@ def print_table(title, rows):
 def print_proof(name, result):
     print('Patterns of the "{}" rows: found on {} rows, tested on {} ({} failed)'.format(
         name, result["found_on"], result["tested_on"], result["tested_failed"]))
+    print("  patterns found: {}   kept after merging: {}".format(
+        result["patterns_found"], result["patterns_kept"]))
+    if result["left_out_of_testing"]:
+        print("  left out of the test half as not comparable: {}".format(
+            result["left_out_of_testing"]))
     if result["tested_on"] and not result["tested_failed"]:
         print("  the test half holds no \"{}\" row, so nothing can be proven "
               "here".format(name))
@@ -144,42 +141,49 @@ def main(argv=None):
         disagreeing = results.disagreeing(judged)
         verdicts, excluded = ambiguity.adjudicate(
             caller, disagreeing, groups, args.batch_size)
-        by_id = {}
+        by_key = {}
         for row, answer in zip(disagreeing, verdicts):
             if answer is not None:
-                by_id[row["id"]] = answer["verdict"]
-                out["verdicts"].append(dict(answer, id=row["id"], group=row["group"],
-                                            answer=row["answer"]))
+                by_key[row["key"]] = answer["verdict"]
+                out["verdicts"].append(dict(answer, key=row["key"], id=row["id"],
+                                            group=row["group"], answer=row["answer"]))
         print("Ambiguity: {} answered rows disagree with the label, {} excluded".format(
             len(disagreeing), len(excluded)))
         print_table("Verdicts", results.counts(out["verdicts"], "verdict"))
         print()
 
-        first, second = proof.split_halves(judged)
+        kept, left_out = results.keep_rows(judged, by_key)
+        out["left_out"] = [(row["key"], reason) for row, reason in left_out]
+        print("Left out of both halves, as the label may be the wrong one: {}".format(
+            len(left_out)))
+        print_table("Why", results.counts(
+            [{"reason": reason} for _, reason in left_out], "reason"))
+        print()
+
+        first, second = proof.split_halves(kept)
         print("Split in half by base prompt: {} and {} rows".format(
             len(first), len(second)))
         print()
-        for name, outcome in ((MISSED, MISSED), (FALSE_ALARM, FALSE_ALARM)):
-            find = density_rows(first, outcome, by_id)
-            result = proof.prove(
-                caller, find, second,
-                lambda row, outcome=outcome: row["outcome"] == outcome,
-                args.batch_size)
-            out[name] = result
-            print_proof(name, result)
+        for outcome in (MISSED, FALSE_ALARM):
+            result = proof.prove(caller, density_rows(first, outcome), second,
+                                 outcome, args.batch_size)
+            out[outcome] = result
+            print_proof(outcome, result)
     except calls.BudgetStop as stop:
         stopped = str(stop)
         print("STOPPED: {}".format(stopped))
 
     out["excluded_ambiguity"] = len(excluded)
+    out["fallback_answers"] = meter.fallbacks
     out["stopped"] = stopped
     out["cost"] = round(meter.cost, 6)
     out["calls"] = meter.calls
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
-    print("Claude calls: {}   cost: ${:.4f} (limit ${:.2f})".format(
-        meter.calls, meter.cost, args.max_cost))
+    print("Model: {}   Claude calls: {}   answers from a fallback model: {}".format(
+        calls.MODEL, meter.calls, meter.fallbacks))
+    print("Cost: ${:.4f} (limit ${:.2f})".format(meter.cost, args.max_cost))
     print("Saved to {}".format(args.out))
 
 

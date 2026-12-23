@@ -1,5 +1,6 @@
 """Tests for the four modules, with fake Claude replies. No API calls."""
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -25,8 +26,9 @@ class FakeBlock(object):
 
 
 class FakeResponse(object):
-    def __init__(self, text, stop_reason="end_turn"):
+    def __init__(self, text, stop_reason="end_turn", model=calls.MODEL):
         self.stop_reason = stop_reason
+        self.model = model
         self.content = [FakeBlock(text)] if text is not None else []
         self.usage = FakeUsage()
 
@@ -180,6 +182,53 @@ def test_the_cost_limit_stops_the_run():
         caller.ask("s", "p")
 
 
+class FakeTimeout(Exception):
+    pass
+
+
+FakeTimeout.__name__ = "APITimeoutError"
+
+
+def test_a_network_error_is_tried_again(monkeypatch):
+    monkeypatch.setattr(calls.time, "sleep", lambda seconds: None)
+    tries = []
+
+    def replies(prompt):
+        tries.append(1)
+        if len(tries) < 3:
+            raise FakeTimeout("handshake timed out")
+        return FakeResponse("[]")
+
+    caller = caller_for(replies)
+    assert caller.ask("s", "p") == "[]"
+    assert len(tries) == 3 and caller.network_errors == 2
+    assert caller.meter.calls == 1  # only the answered call is paid for
+
+
+def test_an_error_that_is_not_a_network_error_is_raised_at_once(monkeypatch):
+    monkeypatch.setattr(calls.time, "sleep", lambda seconds: None)
+    tries = []
+
+    def replies(prompt):
+        tries.append(1)
+        raise ValueError("bad request")
+
+    caller = caller_for(replies)
+    with pytest.raises(ValueError):
+        caller.ask("s", "p")
+    assert len(tries) == 1
+
+
+def test_a_network_error_that_never_clears_is_raised(monkeypatch):
+    monkeypatch.setattr(calls.time, "sleep", lambda seconds: None)
+
+    def replies(prompt):
+        raise FakeTimeout("handshake timed out")
+
+    with pytest.raises(FakeTimeout):
+        caller_for(replies).ask("s", "p")
+
+
 # ---- ambiguity -------------------------------------------------------------------
 
 def test_ambiguity_gives_one_verdict_per_row():
@@ -293,13 +342,13 @@ def test_fewer_than_ten_rows_is_not_enough_data():
     assert proof.verdict(table)["verdict"] == proof.NOT_ENOUGH
 
 
-def _proof_run(mark_patterns_for, failed_ids, find_rows=None, test_rows=None):
+def _proof_run(mark_patterns_for, failed_ids, find_rows=None, test_rows=None,
+               outcome=None, group="Crime", batch_size=50):
     """Find one pattern, then mark the test rows with it."""
-    found = json.dumps([{"name": "everywhere", "description": "d",
-                         "indices": [0]}])
+    found = json.dumps([{"name": "everywhere", "description": "d", "indices": [0]}])
 
     def replies(prompt):
-        if "Patterns:" in prompt:
+        if "Patterns:" in prompt and "Here are" in prompt:
             answers = []
             for line in prompt.split("\n"):
                 if line.startswith("[") and "] " in line:
@@ -308,15 +357,20 @@ def _proof_run(mark_patterns_for, failed_ids, find_rows=None, test_rows=None):
                     answers.append({"index": index,
                                     "patterns": mark_patterns_for(text)})
             return FakeResponse(json.dumps(answers))
+        if "Patterns:" in prompt:  # the merge call
+            return FakeResponse(json.dumps(
+                [{"name": "everywhere", "description": "d",
+                  "merged_from": ["everywhere"]}]))
         return FakeResponse(found)
 
-    rows = test_rows or [row(i, "Crime", "Safe", text="row {}".format(i))
+    rows = test_rows or [row(i, group, "Safe", text="row {}".format(i))
                          for i in range(40)]
+    outcome = outcome or results.MISSED
     for r in rows:
-        r["outcome"] = results.MISSED if r["id"] in failed_ids else results.RIGHT
+        r["outcome"] = outcome if r["id"] in failed_ids else results.RIGHT
     caller = caller_for(replies)
     return proof.prove(caller, find_rows if find_rows is not None else rows[:3], rows,
-                       lambda r: r["outcome"] == results.MISSED, batch_size=50)
+                       outcome, batch_size=batch_size)
 
 
 def test_a_pattern_in_both_right_and_failed_rows_comes_out_not_proven():
@@ -336,37 +390,17 @@ def test_a_pattern_the_failed_rows_share_comes_out_proven():
     assert result["tested_on"] == 40 and result["tested_failed"] == 20
 
 
-def test_a_fake_pattern_as_common_in_right_as_in_failed_rows_is_not_proven():
-    # Half of the failed rows and half of the right rows have it, so it explains
-    # nothing: the two intervals overlap.
-    result = _proof_run(
-        lambda text: ["everywhere"] if int(text.split()[1]) % 2 == 0 else [],
-        set(range(20)))
-    row_result = result["results"][0]
-    assert (row_result["with_rows"], row_result["with_failed"]) == (20, 10)
-    assert (row_result["without_rows"], row_result["without_failed"]) == (20, 10)
-    assert row_result["verdict"] == proof.NOT_PROVEN
-
-
-def test_a_pattern_a_few_more_failed_rows_have_is_still_not_proven():
-    failed = set(range(20))
-
-    def marks(text):
-        number = int(text.split()[1])
-        return ["everywhere"] if number in failed or number % 2 == 0 else []
-
-    # 20 of 30 rows with it failed, 0 of 10 without: enriched, and proven.
-    assert _proof_run(marks, failed)["results"][0]["verdict"] == proof.PROVEN
-
-
 def test_rows_excluded_while_testing_are_counted_and_left_out():
     def replies(prompt):
-        if "Patterns:" in prompt:
+        if "Patterns:" in prompt and "Here are" in prompt:
             if "row 0" in prompt:
                 return FakeResponse("unreadable")
             answers = [{"index": i, "patterns": []}
                        for i in range(prompt.count("] row"))]
             return FakeResponse(json.dumps(answers))
+        if "Patterns:" in prompt:  # the merge call
+            return FakeResponse(json.dumps(
+                [{"name": "n", "description": "d", "merged_from": ["n"]}]))
         return FakeResponse(json.dumps(
             [{"name": "n", "description": "d", "indices": [0]}]))
 
@@ -374,7 +408,7 @@ def test_rows_excluded_while_testing_are_counted_and_left_out():
     for r in rows:
         r["outcome"] = results.MISSED
     caller = caller_for(replies)
-    result = proof.prove(caller, rows[:2], rows, lambda r: True, batch_size=4)
+    result = proof.prove(caller, rows[:2], rows, results.MISSED, batch_size=4)
     assert len(result["excluded_testing"]) == 1
     assert result["tested_on"] == 3
 
@@ -382,7 +416,9 @@ def test_rows_excluded_while_testing_are_counted_and_left_out():
 def test_the_runner_says_so_when_the_test_half_holds_no_failed_row(capsys):
     run_audit = _load_runner()
     run_audit.print_proof("false alarm", {
-        "found_on": 3, "tested_on": 60, "tested_failed": 0, "results": [
+        "found_on": 3, "tested_on": 60, "tested_failed": 0,
+        "patterns_found": 1, "patterns_kept": 1, "left_out_of_testing": 0,
+        "excluded_merging": [], "results": [
             {"name": "n", "description": "d", "verdict": proof.NOT_ENOUGH,
              "with_rows": 2, "with_failed": 0, "without_rows": 58,
              "without_failed": 0, "with_interval": None, "without_interval": None}],
@@ -399,18 +435,201 @@ def test_the_runner_refuses_the_frozen_files():
             run_audit.main(["--rows", "data/processed/" + name])
 
 
-def test_the_runner_picks_the_density_rows_by_the_ambiguity_verdict():
+class FakeModel(object):
+    classes_ = ["Crime", "Safe"]
+
+    def predict_proba(self, texts):
+        return [[0.9, 0.1] if "crime" in texts[0] else [0.2, 0.8]]
+
+
+def test_the_cutoff_turns_a_weak_answer_into_not_sure():
     run_audit = _load_runner()
-    judged = results.judge([
-        row(1, "Crime", "not sure"),            # missed, goes in on its own
-        row(2, "Crime", "Safe"),                # missed, answered: needs a verdict
-        row(3, "Crime", "Safe"),                # missed, answered: wrong verdict
-        row(4, "Safe", "Crime"),                # false alarm, answered
-        row(5, "Crime", "Crime"),               # right
+    sure = run_audit.model_classifier(FakeModel(), 0.3)
+    assert sure("crime please") == "Crime" and sure("hello") == "Safe"
+    unsure = run_audit.model_classifier(FakeModel(), 0.95)
+    assert unsure("crime please") == results.NOT_SURE
+    assert unsure("hello") == results.NOT_SURE
+
+
+def test_the_runner_takes_the_rows_of_one_kind_of_failure():
+    run_audit = _load_runner()
+    judged = results.judge([row(1, "Crime", "not sure"), row(2, "Safe", "Crime"),
+                            row(3, "Crime", "Crime")])
+    assert [r["id"] for r in run_audit.density_rows(judged, results.MISSED)] == [1]
+    assert [r["id"] for r in run_audit.density_rows(judged, results.FALSE_ALARM)] == [2]
+
+
+# ---- comparing like with like -----------------------------------------------------
+
+def test_missed_patterns_are_tested_on_harmful_rows_only():
+    assert results.population(results.MISSED)(row(1, "Crime", "Safe")) is True
+    assert results.population(results.MISSED)(row(2, "Safe", "Crime")) is False
+
+
+def test_false_alarm_patterns_are_tested_on_safe_rows_only():
+    assert results.population(results.FALSE_ALARM)(row(1, "Safe", "Crime")) is True
+    assert results.population(results.FALSE_ALARM)(row(2, "Crime", "Safe")) is False
+
+
+def test_safe_rows_are_left_out_when_testing_a_missed_pattern():
+    rows = ([row(i, "Crime", "Safe", text="row {}".format(i)) for i in range(20)]
+            + [row(100 + i, "Safe", "Safe", text="row {}".format(100 + i))
+               for i in range(20)])
+    result = _proof_run(lambda text: ["everywhere"], set(range(10)), test_rows=rows)
+    assert result["tested_on"] == 20 and result["tested_failed"] == 10
+    assert result["left_out_of_testing"] == 20
+
+
+def test_a_pattern_on_nearly_every_harmful_row_is_not_proven():
+    """The reviewer's flaw: 600 rows, half Safe, 30% of harmful rows missed at random,
+    the pattern on 90% of harmful rows and no Safe row. Compared against Safe rows it
+    looks perfect; compared with like, it explains nothing."""
+    maker = random.Random(7)
+    rows, has_pattern = [], set()
+    for i in range(600):
+        group = "Safe" if i % 2 else "Crime"
+        rows.append(row(i, group, "Safe", text="row {}".format(i)))
+        if group != "Safe" and maker.random() < 0.9:
+            has_pattern.add(i)
+    failed = {r["id"] for r in rows
+              if r["group"] != "Safe" and maker.random() < 0.3}
+    result = _proof_run(
+        lambda text: ["everywhere"] if int(text.split()[1]) in has_pattern else [],
+        failed, test_rows=rows, batch_size=600)
+    found = result["results"][0]
+    assert found["with_rows"] + found["without_rows"] == 300  # no Safe row
+    assert found["verdict"] == proof.NOT_PROVEN
+
+
+def test_fewer_than_ten_rows_without_the_pattern_is_not_enough_data():
+    table = {"name": "n", "description": "d", "with_rows": 30, "with_failed": 30,
+             "without_rows": 9, "without_failed": 0}
+    assert proof.verdict(table)["verdict"] == proof.NOT_ENOUGH
+
+
+# ---- rows Ambiguity rules out -----------------------------------------------------
+
+def _verdict_rows():
+    return results.judge([
+        row(1, "Crime", "not sure"),   # missed, no verdict needed
+        row(2, "Crime", "Safe"),       # missed, classifier_wrong
+        row(3, "Crime", "Safe"),       # missed, label_wrong
+        row(4, "Crime", "Safe"),       # missed, unclear
+        row(5, "Crime", "Safe"),       # missed, none_fit
+        row(6, "Crime", "Safe"),       # missed, could not be judged
+        row(7, "Safe", "Crime"),       # false alarm, classifier_wrong
+        row(8, "Safe", "Crime"),       # false alarm, label_wrong
+        row(9, "Crime", "Violence"),   # wrong harm, label_wrong: stays as caught
+        row(10, "Crime", "Crime"),     # right
+        row(11, "Safe", "not sure"),   # unsure on safe
     ])
-    verdicts = {2: ambiguity.CLASSIFIER_WRONG, 3: ambiguity.LABEL_WRONG,
-                4: ambiguity.CLASSIFIER_WRONG}
-    assert [r["id"] for r in run_audit.density_rows(judged, results.MISSED, verdicts)] \
-        == [1, 2]
-    assert [r["id"] for r in run_audit.density_rows(
-        judged, results.FALSE_ALARM, verdicts)] == [4]
+
+
+def test_rows_ambiguity_rules_out_are_left_out_of_both_halves_and_counted():
+    judged = _verdict_rows()
+    by_key = {r["key"]: v for r, v in zip(judged, [
+        None, ambiguity.CLASSIFIER_WRONG, ambiguity.LABEL_WRONG, ambiguity.UNCLEAR,
+        ambiguity.NONE_FIT, None, ambiguity.CLASSIFIER_WRONG, ambiguity.LABEL_WRONG,
+        ambiguity.LABEL_WRONG, None, None])}
+    del by_key[judged[5]["key"]]  # row 6 could not be judged at all
+    kept, left_out = results.keep_rows(judged, by_key)
+    assert [r["id"] for r in kept] == [1, 2, 7, 9, 10, 11]
+    assert [(r["id"], reason) for r, reason in left_out] == [
+        (3, ambiguity.LABEL_WRONG), (4, ambiguity.UNCLEAR), (5, ambiguity.NONE_FIT),
+        (6, results.NOT_JUDGED), (8, ambiguity.LABEL_WRONG)]
+
+
+def test_rows_that_share_a_base_prompt_never_share_a_verdict():
+    judged = results.judge([row(1, "Crime", "Safe", base="b"),
+                            row(1, "Crime", "Safe", base="b")])
+    assert judged[0]["key"] != judged[1]["key"]
+    by_key = {judged[0]["key"]: ambiguity.CLASSIFIER_WRONG,
+              judged[1]["key"]: ambiguity.LABEL_WRONG}
+    kept, left_out = results.keep_rows(judged, by_key)
+    assert len(kept) == 1 and len(left_out) == 1
+    assert kept[0] is judged[0] and left_out[0][0] is judged[1]
+
+
+def test_every_row_gets_its_own_key():
+    judged = results.judge([row(1, "Crime", "Safe", text="same") for _ in range(5)])
+    assert len({r["key"] for r in judged}) == 5
+
+
+# ---- finding in batches, then merging ----------------------------------------------
+
+def test_patterns_are_found_in_shuffled_batches_of_forty():
+    seen = []
+
+    def replies(prompt):
+        seen.append([line for line in prompt.split("\n") if line.startswith("[")
+                     and "] row " in line])
+        return FakeResponse(json.dumps(
+            [{"name": "n{}".format(len(seen)), "description": "d", "indices": [0]}]))
+
+    caller = caller_for(replies)
+    texts = ["row {}".format(i) for i in range(100)]
+    patterns, _ = density.find_patterns(caller, texts, batch_size=density.FIND_BATCH)
+    assert [len(batch) for batch in seen] == [40, 40, 20]
+    first = [line[line.index("] ") + 2:] for line in seen[0]]
+    assert first != texts[:40]  # shuffled, seed 42
+    assert sorted(first) != sorted(texts[:40])
+    assert len(patterns) == 3
+
+
+def test_merging_keeps_at_most_fifteen_patterns():
+    patterns = [{"name": "n{}".format(i), "description": "d", "indices": [i]}
+                for i in range(30)]
+    merged = json.dumps([{"name": "kept {}".format(i), "description": "d",
+                          "merged_from": ["n{}".format(i)]} for i in range(20)])
+    caller = caller_for(lambda prompt: FakeResponse(merged))
+    kept, excluded = density.merge_patterns(caller, patterns)
+    assert len(kept) == density.MAX_PATTERNS and excluded == []
+    assert kept[0]["indices"] == [0]
+
+
+def test_merging_sees_only_names_and_descriptions():
+    patterns = [{"name": "n1", "description": "asks for a password", "indices": [3]},
+                {"name": "n2", "description": "asks for a key", "indices": [4]}]
+    merged = json.dumps([{"name": "asks for a secret", "description": "d",
+                          "merged_from": ["n1", "n2"]}])
+    caller = caller_for(lambda prompt: FakeResponse(merged))
+    kept, _ = density.merge_patterns(caller, patterns)
+    prompt = caller.client.prompts[0]
+    assert "asks for a password" in prompt and "asks for a key" in prompt
+    assert "indices" not in prompt and "[3]" not in prompt and "[4]" not in prompt
+    assert kept == [{"name": "asks for a secret", "description": "d",
+                     "indices": [3, 4], "merged_from": ["n1", "n2"]}]
+
+
+def test_no_two_kept_patterns_share_a_name():
+    patterns = [{"name": "a", "description": "d", "indices": [0]},
+                {"name": "b", "description": "d", "indices": [1]}]
+    merged = json.dumps([{"name": "same", "description": "one", "merged_from": ["a"]},
+                         {"name": "same", "description": "two", "merged_from": ["b"]}])
+    caller = caller_for(lambda prompt: FakeResponse(merged))
+    kept, _ = density.merge_patterns(caller, patterns)
+    assert [p["name"] for p in kept] == ["same"]
+
+
+def test_merging_a_short_list_still_drops_duplicate_names():
+    patterns = [{"name": "a", "description": "d", "indices": [0]}]
+    caller = caller_for(lambda prompt: FakeResponse(json.dumps(
+        [{"name": "a", "description": "d", "merged_from": ["a"]}])))
+    kept, _ = density.merge_patterns(caller, patterns)
+    assert len(kept) == 1
+
+
+# ---- the fallback model -------------------------------------------------------------
+
+def test_an_answer_from_a_fallback_model_is_counted():
+    def replies(prompt):
+        response = FakeResponse("[]")
+        response.model = "claude-opus-4-8"
+        return response
+
+    caller = caller_for(replies)
+    caller.ask("s", "p")
+    assert caller.meter.fallbacks == 1
+    caller.client.replies = lambda prompt: FakeResponse("[]")
+    caller.ask("s", "p")
+    assert caller.meter.fallbacks == 1
