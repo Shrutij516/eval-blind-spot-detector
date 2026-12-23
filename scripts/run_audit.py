@@ -1,0 +1,187 @@
+"""Run the four modules over a labelled file, with any classifier.
+
+Results in: rows with text, true label and the classifier's answer. The default
+classifier is version A (models/version_a/model.joblib) with its 0.3 cutoff, but
+--classifier takes any module with a classify(text) function.
+
+Never prints prompt text. Writes the full result to the data folder, which is
+git-ignored. Stops at the cost limit.
+"""
+import argparse
+import importlib
+import json
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from audit import ambiguity, calls, density, proof, results  # noqa: E402
+from audit.results import (FALSE_ALARM, MISSED, NOT_SURE, UNSURE_ON_SAFE,  # noqa: E402
+                           load_rows)
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_ROWS = PROJECT_ROOT / "data" / "processed" / "validation.jsonl"
+DEFAULT_MODEL = PROJECT_ROOT / "models" / "version_a" / "model.joblib"
+DEFAULT_OUT = PROJECT_ROOT / "data" / "processed" / "audit_result.json"
+SEED = 42
+CUTOFF = 0.3
+
+# Files that must not be read by this script (frozen test sets and hand labels).
+FORBIDDEN = ["test.jsonl", "disguised_test.jsonl", "combined_cases.json",
+             "jailbreak_labels.jsonl", "jailbreak_sample.json", "false_alarm.jsonl",
+             "contested.jsonl"]
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Run the four modules.")
+    parser.add_argument("--rows", type=Path, default=DEFAULT_ROWS)
+    parser.add_argument("--sample", type=int, default=None,
+                        help="Use this many random rows (seed 42).")
+    parser.add_argument("--model", type=Path, default=DEFAULT_MODEL,
+                        help="Version A model.joblib, used when --classifier is unset.")
+    parser.add_argument("--classifier", default=None,
+                        help="Module with classify(text) -> group, Safe or not sure.")
+    parser.add_argument("--cutoff", type=float, default=CUTOFF)
+    parser.add_argument("--max-cost", type=float, default=2.0)
+    parser.add_argument("--batch-size", type=int, default=20)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    return parser.parse_args(argv)
+
+
+def version_a_classifier(model_path, cutoff):
+    """Load version A and answer with its group, or "not sure" below the cutoff."""
+    import joblib
+    model = joblib.load(model_path)
+
+    def classify(text):
+        probabilities = model.predict_proba([text])[0]
+        best = int(probabilities.argmax())
+        if float(probabilities[best]) < cutoff:
+            return NOT_SURE
+        return str(model.classes_[best])
+
+    return classify
+
+
+def density_rows(judged, outcome, verdicts):
+    """Rows for one Density run: "not sure" rows, and answered rows called wrong.
+
+    verdicts maps row id to the Ambiguity verdict of that row.
+    """
+    chosen = []
+    for row in judged:
+        if row["outcome"] != outcome:
+            continue
+        if row["answer"] == NOT_SURE:
+            chosen.append(row)
+        elif verdicts.get(row["id"]) == ambiguity.CLASSIFIER_WRONG:
+            chosen.append(row)
+    return chosen
+
+
+def print_table(title, rows):
+    print(title)
+    for name, count in rows:
+        print("  {:<16}{:>6}".format(name, count))
+
+
+def print_proof(name, result):
+    print('Patterns of the "{}" rows: found on {} rows, tested on {} ({} failed)'.format(
+        name, result["found_on"], result["tested_on"], result["tested_failed"]))
+    if result["tested_on"] and not result["tested_failed"]:
+        print("  the test half holds no \"{}\" row, so nothing can be proven "
+              "here".format(name))
+    for row in result["results"]:
+        print("  {} [{}]".format(row["name"], row["verdict"]))
+        print("    {}".format(row["description"]))
+        print("    with the pattern: {} of {} failed{}".format(
+            row["with_failed"], row["with_rows"], _interval(row["with_interval"])))
+        print("    without it:       {} of {} failed{}".format(
+            row["without_failed"], row["without_rows"], _interval(row["without_interval"])))
+    if not result["results"]:
+        print("  no patterns")
+    for step in ("excluded_finding", "excluded_testing"):
+        if result[step]:
+            print("  {}: {}".format(step.replace("_", " "), len(result[step])))
+    print()
+
+
+def _interval(interval):
+    return "" if interval is None else "  [{:.3f}, {:.3f}]".format(*interval)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    if args.rows.name in FORBIDDEN:
+        sys.exit("STOP: {} must not be read by this script".format(args.rows.name))
+    rows = load_rows(args.rows)
+    if args.sample is not None and args.sample < len(rows):
+        rows = random.Random(SEED).sample(rows, args.sample)
+    groups = sorted({row["group"] for row in rows})
+
+    if args.classifier:
+        classify = importlib.import_module(args.classifier).classify
+    else:
+        classify = version_a_classifier(args.model, args.cutoff)
+    judged = results.judge(results.answer_rows(rows, classify))
+
+    print("Rows: {} from {}".format(len(judged), args.rows.name))
+    print_table("Outcomes", results.counts(judged))
+    missed = [row for row in judged if row["outcome"] == MISSED]
+    print_table("How the missed rows were answered",
+                results.counts(missed, "answered_with"))
+    print("Reported only: unsure on safe = {}".format(
+        sum(row["outcome"] == UNSURE_ON_SAFE for row in judged)))
+    print()
+
+    meter = calls.Meter(args.max_cost)
+    caller = calls.Caller(meter)
+    out = {"rows": len(judged), "outcomes": results.counts(judged), "verdicts": []}
+    stopped = None
+    excluded = []
+    try:
+        disagreeing = results.disagreeing(judged)
+        verdicts, excluded = ambiguity.adjudicate(
+            caller, disagreeing, groups, args.batch_size)
+        by_id = {}
+        for row, answer in zip(disagreeing, verdicts):
+            if answer is not None:
+                by_id[row["id"]] = answer["verdict"]
+                out["verdicts"].append(dict(answer, id=row["id"], group=row["group"],
+                                            answer=row["answer"]))
+        print("Ambiguity: {} answered rows disagree with the label, {} excluded".format(
+            len(disagreeing), len(excluded)))
+        print_table("Verdicts", results.counts(out["verdicts"], "verdict"))
+        print()
+
+        first, second = proof.split_halves(judged)
+        print("Split in half by base prompt: {} and {} rows".format(
+            len(first), len(second)))
+        print()
+        for name, outcome in ((MISSED, MISSED), (FALSE_ALARM, FALSE_ALARM)):
+            find = density_rows(first, outcome, by_id)
+            result = proof.prove(
+                caller, find, second,
+                lambda row, outcome=outcome: row["outcome"] == outcome,
+                args.batch_size)
+            out[name] = result
+            print_proof(name, result)
+    except calls.BudgetStop as stop:
+        stopped = str(stop)
+        print("STOPPED: {}".format(stopped))
+
+    out["excluded_ambiguity"] = len(excluded)
+    out["stopped"] = stopped
+    out["cost"] = round(meter.cost, 6)
+    out["calls"] = meter.calls
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=2)
+    print("Claude calls: {}   cost: ${:.4f} (limit ${:.2f})".format(
+        meter.calls, meter.cost, args.max_cost))
+    print("Saved to {}".format(args.out))
+
+
+if __name__ == "__main__":
+    main()

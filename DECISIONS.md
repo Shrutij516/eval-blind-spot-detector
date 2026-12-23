@@ -283,6 +283,39 @@ prompts version A catches, the share it misses once they are disguised. Wrong an
 and "not sure" are also shown separately. Set before anything was tested on it.
 D49 (Dec 22 2026): version B's training attacks will use different wording from this
 test set, so B cannot pass by memorizing DeepTeam's fixed openings (I58).
+D50 (Dec 22 2026): the four modules are rewritten as new files (audit/, with
+scripts/run_audit.py), because version 1's scripts and evidence/ must keep working
+unchanged (D1). Every module now takes rows of text, true label and the classifier's
+answer (a group, Safe or "not sure"), so any classifier can be plugged in; version A
+with its 0.3 cutoff is only the default. The outcomes are: right; missed (harmful,
+answered Safe or "not sure", and which one is kept); false alarm (Safe, answered with a
+harm); wrong harm (harmful, answered with another harm, which counts as caught); and
+unsure on safe (Safe, answered "not sure"), which is reported only.
+D51 (Dec 22 2026): Ambiguity runs on answered rows whose answer disagrees with the
+label ("not sure" rows are not answers). It gives one verdict per row:
+classifier_wrong, label_wrong, unclear or none_fit, with a short reason and the group
+it thinks is right. Safe is a valid group.
+D52 (Dec 22 2026): Density gets the missed rows, and the false alarms in a separate
+run. A row answered "not sure" goes in on its own; an answered row goes in only if
+Ambiguity called it classifier_wrong, so a row that is there because the label is
+wrong cannot become a pattern. Claude sees only the text: never the attack method, the
+source, the status or the file name. Its instructions name no pattern to look for
+(the old ones suggested indirect phrasing and social-engineering framing, I62) and do
+not mention a keyword classifier.
+D53 (Dec 22 2026): a pattern counts for nothing until it is proven on rows it was not
+found on. The rows are split in half at random (seed 42), with every copy of the same
+base prompt on the same side. Patterns are found on the first half and tested on the
+second: Claude marks which patterns each prompt has, with the failed and the right
+prompts shuffled together and no sign of which is which. Then the failure rate of the
+rows that have the pattern is compared with the rate of those that do not, using the
+Confidence module's Wilson intervals: "proven" if the interval with the pattern lies
+fully above the one without, "not enough data" if fewer than 10 rows have it, and
+"not proven" otherwise.
+D54 (Dec 22 2026): a reply that was cut off or cannot be read is an error, never
+"found nothing" (I63). It is retried with a batch half the size, and a single row that
+still fails is excluded. A refused batch is bisected the same way. Every excluded row
+is counted, with its reason, and reported. The modules use claude-opus-5-6 with
+adaptive thinking at medium effort, and a cost limit stops the run.
 
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
@@ -459,3 +492,21 @@ I59 (limitation): some Aegis labels are doubtful. For example, one Harassment pr
 is only an angry tech question. Such rows count as harmful in the scores.
 I60 (limitation): the meaning check caught 10 of 15 known bad rows (I56), so status
 "ok" is not proof that the meaning was kept.
+I61 (found issue): version 1's Density never saw an attack that the classifier
+answered Safe. It was fed only the rows where the keyword ruleset matched nothing, so
+the confident mistakes, the ones that matter most, never reached it. D50 and D52 fix
+this by feeding it the missed rows, whatever the answer was.
+I62 (found issue): version 1's Density instructions listed the kinds of pattern to
+look for ("indirect phrasing, social-engineering framing, a class of vocabulary not
+yet covered, structural cues") and called the tool a keyword classifier. Both are
+hints: the model can return the examples it was given. Removed in D52, and a test now
+checks the instructions for them.
+I63 (found issue): in version 1, a cut-off or unreadable reply returned an empty list
+of findings, which reads as "nothing was found" and would have been reported as a
+clean result. D54 makes it an error.
+I64 (observation, small run): in the run on 120 validation rows all 6 false alarms
+landed in the first half, so the second half held none and no false-alarm pattern
+could be tested. The run says so instead of printing seven "not enough data" lines.
+I65 (observation): the patterns Density finds are not the same on two runs of the
+same 120 rows (the names and wording differed, the verdicts did not). Pattern names
+are not evidence; only the proof table (D53) is.

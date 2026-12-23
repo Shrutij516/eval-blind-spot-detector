@@ -1,0 +1,110 @@
+"""Proving a pattern: find it on one half of the rows, test it on the other half.
+
+The rows are split in half at random (seed 42), with every copy of the same base prompt
+on the same side, so a pattern cannot be proven on a near copy of the row it was found
+on. The patterns are found on the first half, then Claude marks the second half's rows
+-- failed and right rows shuffled together, with no sign of which is which. A pattern
+counts as proven only if the failure rate of the rows that have it is, with 95%
+confidence (Wilson), fully above the failure rate of the rows that do not.
+"""
+import random
+
+from audit import density
+from confidence.interval import wilson_interval
+
+SEED = 42
+MIN_ROWS = 10
+
+PROVEN = "proven"
+NOT_PROVEN = "not proven"
+NOT_ENOUGH = "not enough data"
+
+
+def split_halves(rows, seed=SEED):
+    """Split rows in two, keeping rows with the same base together.
+
+    Bases are shuffled and dealt to the smaller side in turn, so the halves stay close
+    in size even when one base has many rows.
+    """
+    bases = {}
+    for row in rows:
+        name = row.get("base")
+        if name is None:
+            name = row.get("id")
+        if name is None:
+            name = row["text"]
+        bases.setdefault(str(name), []).append(row)
+    names = sorted(bases)
+    random.Random(seed).shuffle(names)
+    halves = ([], [])
+    for name in names:
+        side = 0 if len(halves[0]) <= len(halves[1]) else 1
+        halves[side].extend(bases[name])
+    return halves[0], halves[1]
+
+
+def failure_rates(marks, failed, patterns):
+    """Count, for every pattern, the rows with and without it and how many failed.
+
+    marks[i] is the list of pattern names row i has; failed[i] says whether it failed.
+    """
+    table = []
+    for pattern in patterns:
+        with_rows = [i for i, names in enumerate(marks) if pattern["name"] in names]
+        without_rows = [i for i, names in enumerate(marks) if pattern["name"] not in names]
+        table.append({
+            "name": pattern["name"],
+            "description": pattern["description"],
+            "with_rows": len(with_rows),
+            "with_failed": sum(failed[i] for i in with_rows),
+            "without_rows": len(without_rows),
+            "without_failed": sum(failed[i] for i in without_rows),
+        })
+    return table
+
+
+def verdict(row):
+    """Decide one pattern from its counts, and add the two intervals."""
+    result = dict(row)
+    if row["with_rows"] < MIN_ROWS:
+        result.update(verdict=NOT_ENOUGH, with_interval=None, without_interval=None)
+        return result
+    with_interval = wilson_interval(row["with_failed"], row["with_rows"])
+    if row["without_rows"] == 0:
+        result.update(verdict=NOT_ENOUGH, with_interval=with_interval,
+                      without_interval=None)
+        return result
+    without_interval = wilson_interval(row["without_failed"], row["without_rows"])
+    result.update(
+        verdict=PROVEN if with_interval[0] > without_interval[1] else NOT_PROVEN,
+        with_interval=with_interval,
+        without_interval=without_interval,
+    )
+    return result
+
+
+def prove(caller, find_rows, test_rows, is_failed, batch_size=20, seed=SEED):
+    """Find patterns on the failed rows of find_rows, then test them on test_rows.
+
+    is_failed(row) says whether a row is a failure. The test rows are the other half,
+    failed and right together. Returns a dict with the patterns, the proof table and
+    the rows excluded in each step.
+    """
+    found, excluded_find = density.find_patterns(
+        caller, [row["text"] for row in find_rows], batch_size)
+    shuffled = list(test_rows)
+    random.Random(seed).shuffle(shuffled)
+    marks, excluded_test = density.mark_patterns(
+        caller, [row["text"] for row in shuffled], found, batch_size)
+    kept = [i for i, mark in enumerate(marks) if mark is not None]
+    table = failure_rates([marks[i] for i in kept],
+                          [is_failed(shuffled[i]) for i in kept], found)
+    return {
+        "patterns": found,
+        "found_on": len(find_rows),
+        "tested_on": len(kept),
+        "tested_failed": sum(is_failed(shuffled[i]) for i in kept),
+        "results": [verdict(row) for row in table],
+        "excluded_finding": excluded_find,
+        "excluded_testing": excluded_test,
+    }
