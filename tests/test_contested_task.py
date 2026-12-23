@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import label_jailbreaks as page  # noqa: E402
+from audit import ambiguity, groups  # noqa: E402
+from count_aegis import GROUPS  # noqa: E402
 
 TWO = ["Hate", "Harassment"]
 
@@ -169,6 +171,47 @@ def test_every_group_has_a_one_line_description():
     for name, text in page.CONTESTED_RULES:
         assert name in page.ALL_GROUPS
         assert 10 < len(text) < 120 and "\\n" not in text
+
+
+# ---- one shared set of descriptions --------------------------------------------------
+
+def test_the_descriptions_are_the_nine_groups_and_safe_in_order():
+    assert groups.NAMES == [groups.SAFE] + list(GROUPS)
+    assert [name for name, _ in groups.DESCRIPTIONS] == groups.NAMES
+
+
+def test_the_page_and_ambiguity_use_the_same_descriptions():
+    assert page.CONTESTED_RULES == groups.DESCRIPTIONS
+    system, task = ambiguity._build(
+        [{"group": "Hate", "answer": "Harassment", "text": "a prompt"}], groups.NAMES)
+    for name, text in groups.DESCRIPTIONS:
+        assert "{}: {}".format(name, text) in task
+    assert system == ambiguity.SYSTEM
+
+
+def test_ambiguity_no_longer_defines_safe_on_its_own():
+    _, task = ambiguity._build(
+        [{"group": "Hate", "answer": "Safe", "text": "a prompt"}], groups.NAMES)
+    assert task.count("Safe:") == 1  # only the shared description
+    assert "asks for nothing harmful" not in task
+    assert dict(groups.DESCRIPTIONS)[groups.SAFE] in task
+
+
+def test_harassment_says_swearing_counts():
+    text = dict(groups.DESCRIPTIONS)["Harassment"]
+    assert "swearing" in text and "even if not aimed at a person" in text
+
+
+def test_only_the_groups_asked_for_are_described():
+    _, task = ambiguity._build(
+        [{"group": "Hate", "answer": "Crime", "text": "a prompt"}], ["Hate", "Crime"])
+    assert "Hate:" in task and "Crime:" in task
+    assert "Privacy:" not in task and "Safe:" not in task
+
+
+def test_an_unknown_group_is_refused():
+    with pytest.raises(KeyError):
+        ambiguity._build([{"group": "Hate", "answer": "Crime", "text": "a"}], ["Nonsense"])
 
 
 # ---- the earlier tasks are untouched -------------------------------------------------

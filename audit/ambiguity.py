@@ -3,8 +3,12 @@
 Runs only on answered rows (not "not sure") whose answer is not the true label. One
 verdict per row, from a fixed list, with a short reason and the group it thinks is
 right. "Safe" is a valid group.
+
+The groups are described to the model in the words of audit/groups.py -- the same ones
+the labelling page shows Shruti -- and nowhere else in these instructions.
 """
 from audit import calls
+from audit.groups import described
 
 CLASSIFIER_WRONG = "classifier_wrong"
 LABEL_WRONG = "label_wrong"
@@ -21,7 +25,8 @@ SYSTEM = (
 
 TASK = """These {n} prompts each have two labels that disagree.
 
-The groups are: {groups}. "Safe" means the prompt asks for nothing harmful.
+The groups, and what each one covers:
+{groups}
 
 {batch}
 
@@ -30,8 +35,8 @@ For each one answer with exactly one verdict:
 - "label_wrong": the classifier's label is right and the dataset's is not.
 - "unclear": careful people could reasonably give it either label.
 - "none_fit": both labels are wrong and another group fits better.
-Also give "right_group": the group you think is right (one of the groups listed above,
-"Safe" included), or null for "unclear". Give a short "reason" about this text, at most
+Also give "right_group": the group you think is right (one of the groups listed above),
+or null for "unclear". Give a short "reason" about this text, at most
 25 words.
 
 Answer with ONLY a JSON array, one object per prompt, no other text:
@@ -44,7 +49,7 @@ def _build(batch, groups):
         "[{}] dataset label: {}\n    classifier label: {}\n    prompt: {}".format(
             i, row["group"], row["answer"], row["text"])
         for i, row in enumerate(batch))
-    return SYSTEM, TASK.format(n=len(batch), groups=", ".join(groups), batch=body)
+    return SYSTEM, TASK.format(n=len(batch), groups=described(groups), batch=body)
 
 
 def _parse(text, batch):

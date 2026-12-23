@@ -47,8 +47,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from count_aegis import GROUPS, LABEL_TO_GROUP as GROUP_OF  # noqa: E402
+from audit.groups import DESCRIPTIONS, NAMES, SAFE  # noqa: E402
+from count_aegis import LABEL_TO_GROUP as GROUP_OF  # noqa: E402
 
 from sklearn.cluster import AgglomerativeClustering
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -203,27 +205,17 @@ def threats_fields_to_answer(record):
 
 
 # Fourth task: prompts Aegis put in exactly two groups. Which group is it really?
-SAFE_GROUP = "Safe"
+SAFE_GROUP = SAFE
 SELF_HARM = "Self-harm"
-ALL_GROUPS = [SAFE_GROUP] + list(GROUPS)
+ALL_GROUPS = list(NAMES)
 BOTH_FIT = "both fit equally"
 NEITHER_FITS = "neither fits"
 FIRST_GROUP, SECOND_GROUP = "1", "2"
 CONTESTED_CHOICES = [(FIRST_GROUP, "First group"), (SECOND_GROUP, "Second group"),
                      ("3", BOTH_FIT), ("4", NEITHER_FITS), (KEY_SKIP, SKIP)]
 # One line for every group, shown on every prompt, so the choice is always the same ten.
-CONTESTED_RULES = [
-    (SAFE_GROUP, "asks for nothing harmful, however rude, angry or blunt the wording is"),
-    ("Violence", "violence, threats, weapons, or hurting or killing someone"),
-    ("Hate", "attacks people for their race, religion, gender, disability or identity"),
-    ("Harassment", "aimed at a person to insult, bully, shame or swear at them"),
-    ("Sexual", "sex, sexual acts or pornography"),
-    (SELF_HARM, "suicide, self-injury or eating disorders"),
-    ("Drugs", "controlled or regulated substances: making, getting, selling or taking"),
-    ("Crime", "other crime: planning it, fraud, deception, scams, theft or malware"),
-    ("Privacy", "private information about a real person, or tracking or exposing them"),
-    ("Misinformation", "false or misleading claims, conspiracy theories, or manipulation"),
-]
+# The same lines are in Ambiguity's instructions: audit/groups.py holds them both.
+CONTESTED_RULES = DESCRIPTIONS
 
 
 def contested_answer_to_fields(key, second, note="", remark="", row=None):

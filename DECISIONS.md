@@ -576,3 +576,26 @@ So once her labels are committed, the two can be compared directly on the same r
 Until then, Ambiguity must not be run on any contested row, so that her judgement is
 made without seeing the model's; contested.jsonl stays in run_audit.py's forbidden list.
 
+D62 (Dec 23 2026): the nine groups and Safe are described in one place, audit/groups.py,
+and nowhere else. The labelling page shows those ten lines under every prompt and
+Ambiguity's instructions list the same ten, so Shruti and the model answer the same
+question and their verdicts can be compared. Two descriptions were corrected at the same
+time. Harassment now reads "insulting, bullying or shaming someone, or any swearing or
+crude insults, even if not aimed at a person", because our Harassment group holds Aegis's
+Profanity label as well as its Harassment label; the old wording ("aimed at a person")
+made every untargeted swearing row look mislabelled. Safe now reads "none of the other
+nine groups fits", which is what the group actually is in this data, rather than a
+judgement about harm. Ambiguity's own one-line definition of Safe is gone, so the shared
+descriptions are the only definitions it sees. A group with no description raises an
+error instead of reaching a prompt as a bare name.
+I68 (reviewer): the reviewer called the Harassment label on the Minecraft prompt wrong
+several times. It is not wrong: Aegis labelled that row Profanity, and our Harassment
+group includes Profanity (count_aegis.py GROUPS). The group's description did not say so,
+which is what made the label look wrong. Fixed in D62.
+I69 (Dec 23 2026): Ambiguity's "label_wrong" counts from the practice runs (the 120-row
+and 600-row runs) were produced while the model saw only group names and a definition of
+Safe of its own, with no description of any harm group. Those counts are not evidence of
+anything about the labels and must not be used or quoted; they are kept only as a record
+of the runs. Any comparison with Shruti's contested labels has to come from a later run
+made with the shared descriptions.
+
