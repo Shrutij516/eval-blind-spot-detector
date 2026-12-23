@@ -366,6 +366,25 @@ fixed once, and the fix is retested on new prompts Shruti labels, never on these
 tuning against them would turn her labels into a training set. Both scores are reported
 either way.
 
+D68 (Dec 23 2026): the check was run once, both runs together, for $0.3680 of a $2
+limit: 10 calls, 2 of them answered by a server-side fallback model, no refused or
+unreadable row. PASS. The main score is 107 of 122 = 87.7% over both runs together
+(88.5% in run 1, 86.9% in run 2, 87.4% without the asked rows), and Ambiguity picked one
+of the two groups on 122 of 132 = 92.4% of the prompts where Shruti picked one. Where
+she picked a group it agreed 107 times, named the other group 15 times and said "neither
+fits" 10 times. 7 of the 99 prompts answered in both runs changed answer when the two
+labels were swapped. Hate/Harassment prompts score 27 of 29 = 93.1%, the others 80 of 93
+= 86.0%. Nothing was rerun or changed after the scores were seen. Result in
+results/ambiguity_check.json (ids, her answer and both of Ambiguity's, no prompt text
+and no reasons); the reasons stay in the git-ignored data folder.
+D69 (Dec 23 2026): the rewording of "unclear" (D65) went further than intended: across
+all 200 verdicts the model never once answered "unclear", so her 24 "both fit equally"
+answers have nothing to be compared with -- on all 48 of those judgements Ambiguity
+picked one of the two groups. The agreement figure therefore says how well the two agree
+when both commit to a group, and says nothing about whether the model can tell an
+undecidable prompt. That is a question for a later run, on new prompts, not on these 100
+(D67).
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
