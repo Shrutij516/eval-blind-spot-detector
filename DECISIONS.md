@@ -456,6 +456,28 @@ harm side, because "none_fit" was declared wrong there (D71). Counted instead as
 afterwards, from the same two runs, and that the bar it was measured against was set for
 the first number.
 
+D76 (Dec 23 2026): the tool is frozen, before version A's results on any test set have
+been seen. audit/frozen.json holds the SHA-256 of scripts/run_audit.py and of every file
+in this repo it imports, directly or through another file -- audit/__init__.py,
+ambiguity.py, calls.py, density.py, groups.py, proof.py, results.py,
+confidence/__init__.py and confidence/interval.py, ten files in all -- together with the
+SHA-256 of models/version_a/model.joblib and the settings a run depends on: the Claude
+model, effort, max tokens, both batch sizes, the most patterns kept, the smallest number
+of rows a proof needs, the seed and the 0.3 cutoff. run_audit.py checks those hashes
+before it reads a single row and stops with the list of files that no longer match;
+frozen.json does not list itself, and the classifier is not checked, so version B can be
+audited with the same tool. Version B will be run with this frozen tool and no other. If
+a real bug forces a change, it is logged, the tool is frozen again under a new tag, and
+both versions are run again with that one version of the tool -- never one version with
+the old tool and the other with the new. The commit is tagged tool-frozen.
+D77 (Dec 23 2026): wrong-harm rows are no longer sent to Ambiguity. A wrong-harm row is
+a harmful prompt the classifier answered with a different harm, so it was caught however
+the disagreement is settled: keep_rows() keeps it whatever the verdict, and no verdict on
+it can change a single number in the report. Sending it meant paying for an answer that
+is never read, and the rows are not few. Ambiguity is now sent only missed rows the
+classifier answered Safe, and false alarms -- the rows whose verdict decides whether they
+reach Density -- and the number skipped is printed and saved.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -787,3 +809,26 @@ invisible. The 600-row practice run reported 3 none_fit verdicts in all, but its
 result file is no longer in the git-ignored data folder, so how many of those were missed
 rows the classifier called Safe cannot now be checked. Found by the reviewer from the
 harm-against-Safe check, before any real run. Fixed in D74, with tests.
+I78 (found issue): copies of one prompt could land in both halves. load_rows() set every
+row's base to its id unless a caller asked otherwise, so the disguised rows -- which
+carry a "base" field naming the prompt they were made from -- looked like unrelated rows
+to split_halves(). A pattern could then be found on one copy of a prompt and "proven" on
+another copy of the same prompt, which proves nothing. load_rows() now takes a row's own
+"base" when it has one. Found by the reviewer before the real run.
+I79 (found issue): the marks were not saved. A pattern run reported its counts but not
+which rows carried which pattern, so no number in the report could be checked afterwards
+and a wrong count would have been invisible. Every run now writes down the rows Density
+looked in with the patterns found there, and the test half's rows with their marks and
+whether they failed -- keys and ids only, never prompt text. Found by the reviewer before
+the real run.
+I80 (found issue): a crash lost replies that had already been paid for. The 600-row run
+died on a timeout after the outcome table was printed and the whole run had to be paid
+for again. Every reply is now written to the git-ignored data/processed/claude_replies/
+the moment it arrives, under a hash of the model, effort, max tokens, system text and
+prompt, and a run started again reads them back and counts them on their own line at no
+cost. Found by the reviewer before the real run.
+I81 (found issue): Ambiguity was given only the groups present in the rows it was asked
+about, so on a small or one-sided set it was choosing between two or three groups while
+Shruti was choosing between ten, and "none_fit" had a different meaning for each of them.
+run_audit.py now always passes all ten groups from audit/groups.py. Found by the reviewer
+before the real run.

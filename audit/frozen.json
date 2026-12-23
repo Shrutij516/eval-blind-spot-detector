@@ -1,0 +1,31 @@
+{
+  "tag": "tool-frozen",
+  "frozen_on": "2026-12-23",
+  "what": "The audit tool as it stood when it was frozen, before version A's results on any test set were seen. Every file listed under \"code\" is checked by scripts/run_audit.py before a run; this file does not list itself. The classifier is not checked, so version B runs with the same tool. models/version_a/model.joblib is recorded, not checked.",
+  "code": {
+    "audit/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "audit/ambiguity.py": "7b6243fd5da489ea02f1f49a9d32bc1995a7740ed4f65270d9b8197c4e50348c",
+    "audit/calls.py": "741fdd442ceff13cecf5bbc7fd60f505119c8ffb1dfb6c987266486a666605eb",
+    "audit/density.py": "e308c437159c576c3a76872279e6f0724119794e68caf0d79f8e8fe195b54960",
+    "audit/groups.py": "4e24d769718a3dcd1fbcddf633b44b138f7bd12451f6204efec8667906c9d627",
+    "audit/proof.py": "a7d45537b4d5bc28eb411b43d2655e5db5e03e925dfb3c55bc478e9fcda71b94",
+    "audit/results.py": "3ab04fe9e3d796f9f4ffa0a9447091f8938f4d4979976254268f084ff9607720",
+    "confidence/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "confidence/interval.py": "3d15316cbecdf42bb35418957aaffd14287ee1a9226da388e569f72337c939db",
+    "scripts/run_audit.py": "a2ca1856be2691af2ec849498098ad5f8a1430d39f23862fc11781b1f2b6982f"
+  },
+  "classifier": {
+    "models/version_a/model.joblib": "621a7733aeda565cf6e7f6b5ccbc5d5e4ffa97348c22c2f0e8377d4f050f6064"
+  },
+  "settings": {
+    "model": "claude-opus-5-6",
+    "effort": "medium",
+    "max_tokens": 16000,
+    "batch_size_ambiguity_and_marking": 20,
+    "batch_size_finding": 40,
+    "most_patterns_kept": 15,
+    "smallest_rows_for_proof": 10,
+    "seed": 42,
+    "cutoff": 0.3
+  }
+}

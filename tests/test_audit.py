@@ -1133,3 +1133,106 @@ def test_dry_run_makes_no_call(tmp_path, monkeypatch, capsys):
     assert "to mark patterns" in printed
     assert "characters" in printed
     assert not (tmp_path / "out.json").exists()
+
+
+# ---- the frozen tool --------------------------------------------------------------
+
+def _frozen():
+    path = Path(__file__).resolve().parent.parent / "audit" / "frozen.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_every_frozen_code_file_still_matches_its_hash():
+    """Fails the moment a file the frozen tool is made of changes."""
+    run_audit = _load_runner()
+    root = Path(__file__).resolve().parent.parent
+    frozen = _frozen()
+    wrong = []
+    for name, wanted in sorted(frozen["code"].items()):
+        path = root / name
+        if not path.exists():
+            wrong.append("{} is missing".format(name))
+        elif run_audit.file_hash(path) != wanted:
+            wrong.append("{} has changed".format(name))
+    assert wrong == [], (
+        "The audit tool is frozen as {}. Either put these files back, or freeze it "
+        "again under a new tag and run every version again with it: {}".format(
+            frozen["tag"], "; ".join(wrong)))
+
+
+def test_the_frozen_list_is_every_file_the_runner_imports():
+    """The closure of run_audit.py's own imports, found again here."""
+    root = Path(__file__).resolve().parent.parent
+    import ast
+
+    def our_file(name):
+        parts = name.split(".")
+        for candidate in (root.joinpath(*parts).with_suffix(".py"),
+                          root.joinpath(*parts) / "__init__.py"):
+            if candidate.exists():
+                return str(candidate.relative_to(root))
+        return None
+
+    seen, todo = set(), ["scripts/run_audit.py"]
+    while todo:
+        current = todo.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        tree = ast.parse((root / current).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                names = [node.module] + ["{}.{}".format(node.module, alias.name)
+                                         for alias in node.names]
+            for name in names:
+                found = our_file(name)
+                if found:
+                    todo.append(found)
+                    package = str(Path(found).parent / "__init__.py")
+                    if (root / package).exists():
+                        todo.append(package)
+    assert set(_frozen()["code"]) == seen
+    assert "audit/frozen.json" not in _frozen()["code"]  # it never lists itself
+
+
+def test_the_frozen_settings_are_the_ones_the_code_uses():
+    settings = _frozen()["settings"]
+    assert settings["model"] == calls.MODEL
+    assert settings["effort"] == calls.EFFORT
+    assert settings["max_tokens"] == calls.MAX_TOKENS
+    assert settings["batch_size_finding"] == density.FIND_BATCH
+    assert settings["most_patterns_kept"] == density.MAX_PATTERNS
+    assert settings["smallest_rows_for_proof"] == proof.MIN_ROWS
+    assert settings["seed"] == proof.SEED == density.SEED
+    run_audit = _load_runner()
+    assert settings["cutoff"] == run_audit.CUTOFF
+    assert settings["batch_size_ambiguity_and_marking"] == \
+        run_audit.parse_args([]).batch_size
+
+
+def test_a_changed_code_file_stops_the_run(tmp_path):
+    run_audit = _load_runner()
+    frozen = dict(_frozen())
+    frozen["code"] = dict(frozen["code"])
+    frozen["code"]["audit/calls.py"] = "0" * 64
+    path = tmp_path / "frozen.json"
+    path.write_text(json.dumps(frozen), encoding="utf-8")
+    with pytest.raises(SystemExit) as stop:
+        run_audit.check_frozen(path)
+    assert "audit/calls.py" in str(stop.value)
+    assert frozen["tag"] in str(stop.value)
+
+
+def test_a_missing_frozen_file_stops_the_run(tmp_path):
+    run_audit = _load_runner()
+    with pytest.raises(SystemExit):
+        run_audit.check_frozen(tmp_path / "not_here.json")
+
+
+def test_the_classifier_is_not_frozen_with_the_tool():
+    frozen = _frozen()
+    assert "models/version_a/model.joblib" not in frozen["code"]
+    assert "models/version_a/model.joblib" in frozen["classifier"]

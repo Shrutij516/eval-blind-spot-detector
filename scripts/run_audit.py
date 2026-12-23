@@ -4,11 +4,16 @@ Results in: rows with text, true label and the classifier's answer. The default
 classifier is version A (models/version_a/model.joblib) with its 0.3 cutoff, but
 --classifier takes any module with a classify(text) function.
 
+The tool is frozen: before anything runs, every code file this script uses is checked
+against audit/frozen.json, and a run stops if one of them has changed. The classifier is
+not part of that check, so version B can be run with the same frozen tool.
+
 Never prints prompt text. Writes the full result to the data folder, which is
 git-ignored, and every Claude reply to data/processed/claude_replies/, so a run that is
 started again pays for nothing it has already asked. Stops at the cost limit.
 """
 import argparse
+import hashlib
 import importlib
 import json
 import random
@@ -27,6 +32,7 @@ DEFAULT_ROWS = PROJECT_ROOT / "data" / "processed" / "validation.jsonl"
 DEFAULT_MODEL = PROJECT_ROOT / "models" / "version_a" / "model.joblib"
 DEFAULT_OUT = PROJECT_ROOT / "data" / "processed" / "audit_result.json"
 REPLIES_DIR = PROJECT_ROOT / "data" / "processed" / "claude_replies"
+FROZEN = PROJECT_ROOT / "audit" / "frozen.json"
 SEED = 42
 CUTOFF = 0.3
 
@@ -54,6 +60,43 @@ def parse_args(argv=None):
     parser.add_argument("--dry-run", action="store_true",
                         help="Answer the rows and print what would be sent. No calls.")
     return parser.parse_args(argv)
+
+
+def file_hash(path):
+    """The SHA-256 of one file, as hex."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(65536), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check_frozen(frozen_path=FROZEN, root=PROJECT_ROOT):
+    """Stop the run if a frozen code file has changed since the tool was frozen.
+
+    Only the files listed under "code" are checked. The classifier is not one of them,
+    so version B can be audited with the same tool.
+    """
+    if not Path(frozen_path).exists():
+        sys.exit("STOP: {} is missing, so the tool cannot be checked".format(
+            Path(frozen_path).name))
+    with open(frozen_path, encoding="utf-8") as handle:
+        frozen = json.load(handle)
+    changed, missing = [], []
+    for name, wanted in sorted(frozen["code"].items()):
+        path = Path(root) / name
+        if not path.exists():
+            missing.append(name)
+        elif file_hash(path) != wanted:
+            changed.append(name)
+    if changed or missing:
+        lines = ["STOP: the tool is frozen as {} ({}) and these files no longer "
+                 "match:".format(frozen["tag"], frozen["frozen_on"])]
+        lines += ["  changed: {}".format(name) for name in changed]
+        lines += ["  missing: {}".format(name) for name in missing]
+        lines.append("Put them back, or freeze the tool again under a new tag and run "
+                     "every version again with it (DECISIONS.md D76).")
+        sys.exit("\n".join(lines))
 
 
 def model_classifier(model, cutoff):
@@ -154,6 +197,7 @@ def print_sent(what, rows):
 
 def main(argv=None):
     args = parse_args(argv)
+    check_frozen()
     if args.rows.name in FORBIDDEN:
         sys.exit("STOP: {} must not be read by this script".format(args.rows.name))
     rows = load_rows(args.rows)
