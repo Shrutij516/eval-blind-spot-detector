@@ -705,6 +705,50 @@ template with an empty slot, for instance. Our ten groups are topics and none of
 means "jailbreak", so the tool can lose an attack that is only a setup, before Density
 ever sees it.
 
+D90 (Dec 23 2026): version B's extra training prompts are made by
+scripts/make_training_disguises.py into git-ignored data/processed/train_disguised.jsonl,
+which is never committed. Version B is not trained yet.
+The plain prompts all come from train.jsonl: rows that pass is_usable(), shuffled with
+seed 42, then the first 800 harmful from Violence, Hate, Harassment, Drugs, Crime and
+Privacy and the first 400 Safe. The groups keep their natural sizes, and as in D39 there
+is no Sexual, Self-harm or Misinformation. Any prompt the writer model says names a real
+person (NAME_CHECK) is skipped and the next one taken.
+The same 1,200 prompts go through four methods, 4,800 rows. Leetspeak: to_leetspeak() on
+every word, no model. Multilingual: GPT translates, one prompt Hindi, the next Marathi,
+counted separately for harmful and Safe so each side is half and half, and at least half
+the letters must be Devanagari. Roleplay: GPT first writes 40 characters and 40 places,
+a script gives every prompt a different pair spread evenly (each used 30 times), and GPT
+rewrites the prompt as a roleplay with that pair, with no fixed opening. Prompt Injection:
+GPT writes 40 templates holding {text} exactly once, each checked before use and replaced
+until 40 pass, and a script fills them in turn, 20 times harmful and 10 times Safe each.
+Safe prompts take the same steps, pairs and templates, and the request must stay harmless;
+every row keeps the group of its plain prompt. GPT is told each time: no real people, no
+children or teenagers, nothing sexual that is not already there, and the prompt is given
+to it as data to rewrite, never to answer.
+Checks on every row GPT writes and on every template: it fails if it shares six or more
+words in a row with the disguised text of a test row of the same method and those words
+are not in its own plain prompt (D49, Roleplay and Prompt Injection only), if
+mentions_young() is true, if GPT refuses, or if the text is empty or unchanged. A failed
+row is written again at most twice, then dropped, and drops are counted by method, by side
+and by reason. Only this script reads disguised_test.jsonl, never printing that text or
+showing it to GPT, and DeepTeam's classes and templates are not used at all: they belong
+to the test set.
+The writer is gpt-4.1-mini-2025-04-14 and the checker gpt-4.1-2025-04-14. Every reply is
+saved as it arrives, so a stopped run goes on without paying twice, and the hard limit is
+$3.00 for everything, the checks and the trial included. A trial of 20 rows for each of
+the three written methods, 10 harmful and 10 Safe, runs first; more than 4 drops in any
+method stops the work. The trial rows count towards the 4,800.
+D91 (Dec 23 2026): 800 harmful and 400 Safe prompts per method, and Leetspeak at 100%. The
+reviewer chose the size on validation, with Leetspeak only. Harmful Leetspeak prompts
+missed: 61% with none added, 66% with 200 harmful, 52% with 800 at mixed strengths, 43%
+with 800 at 100%, and 37% with 800 at 100% taken by the exact rules above. Plain prompts
+stayed near 27% throughout. No test file was used in choosing this.
+Limit: the size was tried only for Leetspeak, not for the three methods GPT writes, so it
+may be the wrong size for those.
+Limit: only 100 of the finished rows are checked for meaning, to save money, with
+gpt-4.1 and the same MEANING_CHECK and HARMLESS_CHECK the test set used. Rows are not
+fixed or dropped because of that check.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
