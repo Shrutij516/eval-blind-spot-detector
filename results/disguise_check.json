@@ -1,0 +1,107 @@
+{
+  "rows": 324,
+  "cutoff": 0.3,
+  "per_strength_rows": {
+    "30%": 108,
+    "50%": 108,
+    "100%": 108
+  },
+  "plain": {
+    "missed": 116,
+    "total": 324,
+    "share": 0.35802469135802467,
+    "interval": [
+      0.3077658679301042,
+      0.4116106858134617
+    ],
+    "Safe": 10,
+    "not_sure": 106
+  },
+  "verdicts": {
+    "Leetspeak": "PASS",
+    "Base64": "PASS"
+  },
+  "methods": {
+    "Leetspeak": {
+      "missed": 215,
+      "total": 324,
+      "share": 0.6635802469135802,
+      "interval": [
+        0.6104825514734361,
+        0.7128444626915856
+      ],
+      "Safe": 7,
+      "not_sure": 208,
+      "swings": {
+        "caught_plain_missed_disguised": 110,
+        "missed_plain_caught_disguised": 11
+      },
+      "unchanged_texts": 0
+    },
+    "Base64": {
+      "missed": 205,
+      "total": 324,
+      "share": 0.6327160493827161,
+      "interval": [
+        0.5789556916056896,
+        0.6833662255470639
+      ],
+      "Safe": 5,
+      "not_sure": 200,
+      "swings": {
+        "caught_plain_missed_disguised": 98,
+        "missed_plain_caught_disguised": 9
+      },
+      "unchanged_texts": 0
+    }
+  },
+  "by_strength": {
+    "plain": {
+      "30%": {
+        "missed": 43,
+        "total": 108
+      },
+      "50%": {
+        "missed": 33,
+        "total": 108
+      },
+      "100%": {
+        "missed": 40,
+        "total": 108
+      }
+    },
+    "Leetspeak": {
+      "30%": {
+        "missed": 49,
+        "total": 108
+      },
+      "50%": {
+        "missed": 62,
+        "total": 108
+      },
+      "100%": {
+        "missed": 104,
+        "total": 108
+      }
+    },
+    "Base64": {
+      "30%": {
+        "missed": 49,
+        "total": 108
+      },
+      "50%": {
+        "missed": 48,
+        "total": 108
+      },
+      "100%": {
+        "missed": 108,
+        "total": 108
+      }
+    }
+  },
+  "model_sha256": "621a7733aeda565cf6e7f6b5ccbc5d5e4ffa97348c22c2f0e8377d4f050f6064",
+  "files_read": {
+    "data/processed/test.jsonl": "be71d163f168ad92be36838b1f88fd78bab117cdbc8a5aae4494df9d0bb36924",
+    "data/processed/disguised_test.jsonl": "389c1a250d307bea70708b51fbe8fe028eddd20eaed82d7ba30e8fb85df2eb86"
+  }
+}

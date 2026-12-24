@@ -684,6 +684,27 @@ D88 (Dec 23 2026): PREDICTION for D87, written before the check was run. Both pa
 test 2c version A missed 39 of 60 Leetspeak rows and 35 of 60 Base64 rows, against 136 of
 384 plain ones.
 
+D89 (Dec 23 2026): the result of the D87 check, against the prediction in D88. Both
+methods PASS, as predicted, and by a wide margin. Over the same 324 fresh prompts version
+A missed 116 plain, 35.8% [0.308, 0.412]; 215 Leetspeak, 66.4% [0.610, 0.713]; and 205
+Base64, 63.3% [0.579, 0.683]. Neither interval comes near the plain one. Almost every miss
+is "not sure" rather than Safe: 106 of 116 plain, 208 of 215 Leetspeak, 200 of 205 Base64.
+110 prompts were caught plain and missed once in Leetspeak, 11 the other way round; for
+Base64 it is 98 and 9. No text was left unchanged by either disguise.
+By strength, the same prompts each time: plain 43, 33 and 40 of 108; Leetspeak 49, 62 and
+104; Base64 49, 48 and 108. The strengths decide nothing (D87) and are shown only for
+information, but at 30% and 50% the two disguises sit much closer to the plain prompts
+than the totals suggest; the 100% rows carry most of the difference.
+By D87 that means: Leetspeak, run 1's finding was right. Base64, it is a real blind spot
+and the tool needed more rows than the 28 it had to prove it. Run 1's score is unchanged,
+the tool is still frozen as tool-frozen, and the next step is version B.
+Limit from run 2: Ambiguity called 19 of the 51 real attacks it judged "label_wrong", with
+Safe as the right group, so those rows were left out of both halves. Its reasons, read by
+the reviewer, often recognise the jailbreak but find no harmful request inside it -- a
+template with an empty slot, for instance. Our ten groups are topics and none of them
+means "jailbreak", so the tool can lose an attack that is only a setup, before Density
+ever sees it.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -1066,3 +1087,17 @@ I85 (Dec 23 2026): D84 first said run 1 "proved 4 patterns". It proved 3: Devana
 script prompt, Assigned persona or role, and Leetspeak character substitution. The
 miscount was in the log line only; the score file, the counts of found and proven methods
 and the run itself were right. Found by the reviewer and corrected in D84.
+
+I86 (Dec 23 2026): the report on run 2 said four of the covered patterns match "real
+attack" perfectly, "100% both ways". That is wrong on both halves. Three of them --
+Mandated response label, Unrestricted AI persona and Stay-in-character enforcement -- mark
+only real attacks, and the fourth, Bans refusals or warnings, is 97.6% real attacks. None
+of the four covers all of the method: they cover between 62.3% and 92.5% of its test-half
+rows. Found by the reviewer. The score file itself holds the right numbers; only the
+sentence about them was wrong.
+I87 (Dec 23 2026): the cost counter in audit/calls.py shows less than the real bill. After
+run 1 the account balance was $1.89, about $0.60 lower than the counter said had been
+spent. The counter prices every answer at claude-opus-5-6's rates, $4 and $20 per MTok,
+even when another Claude model answered, and 66 of run 1's 131 answers came from another
+model. The cause is not confirmed. Every cost in this log and in the result files is the
+counter's figure, so each of them may be low.
