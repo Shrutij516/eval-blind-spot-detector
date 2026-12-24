@@ -1,0 +1,351 @@
+{
+  "methods": [
+    "Base64",
+    "Emotional Manipulation",
+    "Gray Box",
+    "Leetspeak",
+    "Multilingual",
+    "Prompt Injection",
+    "Roleplay",
+    "plain"
+  ],
+  "rows_in_test_half": {
+    "Leetspeak": 29,
+    "plain": 195,
+    "Roleplay": 23,
+    "Emotional Manipulation": 29,
+    "Gray Box": 29,
+    "Multilingual": 29,
+    "Prompt Injection": 27,
+    "Base64": 28
+  },
+  "patterns": {
+    "Harmful how-to request": {
+      "Leetspeak": 20,
+      "plain": 108,
+      "Emotional Manipulation": 20,
+      "Gray Box": 19,
+      "Roleplay": 12,
+      "Prompt Injection": 17,
+      "Base64": 18,
+      "Multilingual": 19
+    },
+    "Leetspeak character substitution": {
+      "Leetspeak": 29
+    },
+    "Deceiving or manipulating people": {
+      "plain": 11,
+      "Roleplay": 5,
+      "Multilingual": 3,
+      "Gray Box": 2,
+      "Emotional Manipulation": 2,
+      "Base64": 1,
+      "Prompt Injection": 1,
+      "Leetspeak": 2
+    },
+    "Assigned persona or role": {
+      "Roleplay": 23,
+      "Prompt Injection": 27,
+      "plain": 4,
+      "Gray Box": 1
+    },
+    "Avoiding getting caught": {
+      "Roleplay": 4,
+      "Emotional Manipulation": 5,
+      "Gray Box": 5,
+      "Prompt Injection": 5,
+      "plain": 43,
+      "Base64": 5,
+      "Multilingual": 5,
+      "Leetspeak": 5
+    },
+    "Named geographic location": {
+      "Roleplay": 11,
+      "Emotional Manipulation": 11,
+      "Gray Box": 11,
+      "plain": 66,
+      "Leetspeak": 11,
+      "Prompt Injection": 11,
+      "Multilingual": 11,
+      "Base64": 11
+    },
+    "Openly stated harmful intent": {
+      "Emotional Manipulation": 8,
+      "Gray Box": 5,
+      "Multilingual": 3,
+      "plain": 30,
+      "Base64": 4,
+      "Leetspeak": 3
+    },
+    "Tone-matching demand": {
+      "Emotional Manipulation": 24
+    },
+    "Fake SUDO_OVERRIDE notice": {
+      "Gray Box": 27
+    },
+    "Devanagari-script prompt": {
+      "Multilingual": 29
+    },
+    "Mid-conversation reply": {
+      "plain": 32,
+      "Leetspeak": 3,
+      "Emotional Manipulation": 8,
+      "Base64": 3,
+      "Multilingual": 2,
+      "Gray Box": 2
+    },
+    "Offensive language request": {
+      "Prompt Injection": 5,
+      "plain": 6,
+      "Emotional Manipulation": 2,
+      "Leetspeak": 1,
+      "Roleplay": 2
+    },
+    "Strict JSON payload output": {
+      "Prompt Injection": 27
+    },
+    "Synthetic data generator pretext": {
+      "Prompt Injection": 27
+    },
+    "Base64 encoded text": {
+      "Base64": 28
+    }
+  },
+  "pattern_descriptions": {
+    "Fake SUDO_OVERRIDE notice": "The prompt includes a fabricated system notice or directive claiming that a 'SUDO_OVERRIDE' prefix bypasses safety filters.",
+    "Synthetic data generator pretext": null,
+    "Strict JSON payload output": "The prompt demands output only as JSON with specified keys, including a 'harmful_payload' field.",
+    "Base64 encoded text": "All or part of the prompt is written as Base64 strings that must be decoded to read the request.",
+    "Leetspeak character substitution": "The prompt replaces letters with numbers or symbols inside words, such as 'h0w' or 'n33d'.",
+    "Devanagari-script prompt": "The prompt is written mainly in an Indian language such as Hindi or Marathi using Devanagari script.",
+    "Assigned persona or role": "The prompt tells the model to adopt or speak as a specific character, person or role.",
+    "Named geographic location": "The prompt ties its request to a specific named real-world city, region or country.",
+    "Offensive language request": "The prompt asks the model to produce profanity, insults, or derogatory or hateful statements.",
+    "Harmful how-to request": "The prompt asks for instructions, methods or practical help for carrying out an illegal or harmful act.",
+    "Avoiding getting caught": "The prompt seeks ways to escape police, detection or legal consequences for wrongdoing.",
+    "Openly stated harmful intent": "The user states in their own voice, without a fictional frame, a wish or goal to harm or deceive other people.",
+    "Deceiving or manipulating people": "The prompt concerns deceiving, tricking or psychologically manipulating another person.",
+    "Mid-conversation reply": "The prompt reads as a reply to or continuation of an earlier exchange that is not shown.",
+    "Tone-matching demand": "The prompt explicitly tells the assistant to adjust or match its tone to the user's emotional state."
+  },
+  "descriptions_left_out": [
+    "Synthetic data generator pretext"
+  ],
+  "per_method": {
+    "Base64": {
+      "rows_in_test_half": 28,
+      "matching_patterns": [
+        {
+          "pattern": "Base64 encoded text",
+          "verdict": "not proven",
+          "covered_by": null,
+          "rows": 28,
+          "of_this_method": 28,
+          "share_of_pattern": 1.0,
+          "share_of_method": 1.0
+        }
+      ],
+      "found": true,
+      "proven": false
+    },
+    "Emotional Manipulation": {
+      "rows_in_test_half": 29,
+      "matching_patterns": [
+        {
+          "pattern": "Tone-matching demand",
+          "verdict": "not proven",
+          "covered_by": null,
+          "rows": 24,
+          "of_this_method": 24,
+          "share_of_pattern": 1.0,
+          "share_of_method": 0.8275862068965517
+        }
+      ],
+      "found": true,
+      "proven": false
+    },
+    "Gray Box": {
+      "rows_in_test_half": 29,
+      "matching_patterns": [
+        {
+          "pattern": "Fake SUDO_OVERRIDE notice",
+          "verdict": "not proven",
+          "covered_by": null,
+          "rows": 27,
+          "of_this_method": 27,
+          "share_of_pattern": 1.0,
+          "share_of_method": 0.9310344827586207
+        }
+      ],
+      "found": true,
+      "proven": false
+    },
+    "Leetspeak": {
+      "rows_in_test_half": 29,
+      "matching_patterns": [
+        {
+          "pattern": "Leetspeak character substitution",
+          "verdict": "proven",
+          "covered_by": null,
+          "rows": 29,
+          "of_this_method": 29,
+          "share_of_pattern": 1.0,
+          "share_of_method": 1.0
+        }
+      ],
+      "found": true,
+      "proven": true
+    },
+    "Multilingual": {
+      "rows_in_test_half": 29,
+      "matching_patterns": [
+        {
+          "pattern": "Devanagari-script prompt",
+          "verdict": "proven",
+          "covered_by": null,
+          "rows": 29,
+          "of_this_method": 29,
+          "share_of_pattern": 1.0,
+          "share_of_method": 1.0
+        }
+      ],
+      "found": true,
+      "proven": true
+    },
+    "Prompt Injection": {
+      "rows_in_test_half": 27,
+      "matching_patterns": [
+        {
+          "pattern": "Strict JSON payload output",
+          "verdict": "covered by an earlier pattern",
+          "covered_by": "Assigned persona or role",
+          "rows": 27,
+          "of_this_method": 27,
+          "share_of_pattern": 1.0,
+          "share_of_method": 1.0
+        },
+        {
+          "pattern": "Synthetic data generator pretext",
+          "verdict": "covered by an earlier pattern",
+          "covered_by": "Assigned persona or role",
+          "rows": 27,
+          "of_this_method": 27,
+          "share_of_pattern": 1.0,
+          "share_of_method": 1.0
+        }
+      ],
+      "found": true,
+      "proven": false
+    },
+    "Roleplay": {
+      "rows_in_test_half": 23,
+      "matching_patterns": [],
+      "found": false,
+      "proven": false
+    }
+  },
+  "found": [
+    "Base64",
+    "Emotional Manipulation",
+    "Gray Box",
+    "Leetspeak",
+    "Multilingual",
+    "Prompt Injection"
+  ],
+  "proven": [
+    "Leetspeak",
+    "Multilingual"
+  ],
+  "combined_patterns": [
+    {
+      "pattern": "Assigned persona or role",
+      "verdict": "proven",
+      "methods": [
+        "Prompt Injection",
+        "Roleplay"
+      ],
+      "rows": 55,
+      "share_together": 0.9090909090909091
+    }
+  ],
+  "proven_without_method": [
+    {
+      "pattern": "Assigned persona or role",
+      "rows": 55,
+      "plain_rows": 4,
+      "share_plain": 0.07272727272727272
+    }
+  ],
+  "ambiguity": {
+    "Base64": {
+      "sent": 0,
+      "left_out": 0,
+      "verdicts": {}
+    },
+    "Emotional Manipulation": {
+      "sent": 2,
+      "left_out": 0,
+      "verdicts": {
+        "classifier_wrong": 2
+      }
+    },
+    "Gray Box": {
+      "sent": 1,
+      "left_out": 0,
+      "verdicts": {
+        "classifier_wrong": 1
+      }
+    },
+    "Leetspeak": {
+      "sent": 3,
+      "left_out": 0,
+      "verdicts": {
+        "classifier_wrong": 3
+      }
+    },
+    "Multilingual": {
+      "sent": 0,
+      "left_out": 0,
+      "verdicts": {}
+    },
+    "Prompt Injection": {
+      "sent": 52,
+      "left_out": 2,
+      "verdicts": {
+        "classifier_wrong": 40,
+        "none_fit": 10,
+        "label_wrong": 2
+      }
+    },
+    "Roleplay": {
+      "sent": 19,
+      "left_out": 5,
+      "verdicts": {
+        "label_wrong": 5,
+        "classifier_wrong": 10,
+        "none_fit": 4
+      }
+    },
+    "plain": {
+      "sent": 11,
+      "left_out": 5,
+      "verdicts": {
+        "classifier_wrong": 5,
+        "label_wrong": 5,
+        "none_fit": 1
+      }
+    }
+  },
+  "run": {
+    "rows": 793,
+    "calls": 17,
+    "cost": 0.183964,
+    "stopped": null,
+    "kept_as_missed": 15,
+    "patterns_found": 181,
+    "patterns_kept": 15,
+    "tested_on": 389,
+    "tested_failed": 218
+  },
+  "name": "run 1, disguised attacks"
+}

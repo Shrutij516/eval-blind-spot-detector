@@ -599,6 +599,37 @@ Limits: no false-alarm run (above). All 60 Prompt Injection rows open the same w
 finding that one may be easy. The 134 real attacks were found by keyword and are mostly
 Roleplay, so run 2's single group is narrower than "real attacks" sounds.
 
+D84 (Dec 23 2026): run 1's results, the disguised attacks, against the prediction in D83.
+The tool kept 15 patterns out of 181 found, marked 389 test-half rows (218 of them
+missed) and proved 4 patterns. Scored by the rules of D82:
+FOUND 6 of 7 methods: Base64, Emotional Manipulation, Gray Box, Leetspeak, Multilingual
+and Prompt Injection. Roleplay was not found.
+PROVEN 2 of 7: Leetspeak and Multilingual, both by a pattern marking 29 of 29 of that
+method's test-half rows and nothing else. The prediction was 3 -- Multilingual, Prompt
+Injection and Roleplay -- so one of the three (Multilingual) came out as predicted,
+Leetspeak was proven where it was expected to fail, and the other two were not.
+Prompt Injection is found, not proven: two patterns match it perfectly (27 of 27 both
+ways) but both are covered by an earlier pattern, so the proof is not theirs.
+Roleplay is not found on its own. The pattern "Assigned persona or role" is proven and
+covers Prompt Injection and Roleplay together -- 90.9% of its 55 rows are those two
+methods -- so it is reported as a combined pattern and, by D82, is not counted as found.
+It is also the one proven pattern that matches no single method: 4 of its 55 rows, 7.3%,
+are plain prompts.
+What Ambiguity was asked, per method: Prompt Injection 52 rows (40 classifier_wrong, 10
+none_fit, 2 label_wrong), Roleplay 19 (10, 4, 5), plain 11 (5, 1, 5), Leetspeak 3,
+Emotional Manipulation 2, Gray Box 1, all classifier_wrong, and Base64 and Multilingual
+none. 12 rows were left out as label_wrong.
+One pattern description is left out of results/audit_run_1_score.json because it repeats
+six or more words of a prompt in a row: "Synthetic data generator pretext".
+D85 (Dec 23 2026): run 1 is scored before run 2 is started. This cannot affect run 2: the
+tool was frozen as tool-frozen (D76, D77), run 2's input file and its answer key were
+written by the same command as run 1's and before run 1 began, and the scoring rules were
+fixed in D82 and committed before any API call. Nothing about run 2 can be chosen with
+run 1's score in hand.
+Limit: a row Claude refuses even when it is sent on its own cannot be studied at all, and
+those rows may be among the most harmful ones in the set. In run 1 three rows were lost
+that way: 2 at the finding step and 1 at the marking step. No row was lost at Ambiguity.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -960,3 +991,19 @@ a test file and gave errors, because its name begins with test_ and its helpers 
 arguments. Found by the reviewer. Fixed by adding pytest.ini with testpaths = tests, and
 the one test that needs models/version_a/model.joblib now skips when that file is
 missing, so a checkout without the model still runs clean.
+
+I83 (Dec 23 2026): the cost estimate for run 1 was too low, and the run stopped at its
+$2.00 limit part-way through marking. The estimate counted about 32 calls -- one per
+batch -- and did not count refusals at all. Refused batches are split into smaller ones
+and asked again, so the first part made 114 calls, 46 of them refused. The 59 answers the
+runner reported as coming from a fallback model were 46 of those refusals and 13 real
+answers. Found by the reviewer. Run 1 was then finished with a second limit of $1.50,
+which reused all 114 saved replies at no cost and paid for 17 new calls, $0.1840. Over
+both parts: 131 calls, 49 refused, 66 answered by another Claude model (17 of them real
+answers), $2.1991 in all. The first part's own result file is kept as
+data/processed/audit_run_1_part1.json.
+I84 (Dec 23 2026): the report on the stopped run said no patterns had been found. That
+was wrong. Finding and merging had both finished -- 181 patterns found, 15 kept -- and
+the run stopped during marking, before the output file was written with any of it. What
+the report should have said is that the output file held no patterns yet, which is not
+the same thing. Found by the reviewer.
