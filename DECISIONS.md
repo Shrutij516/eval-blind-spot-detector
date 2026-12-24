@@ -1145,3 +1145,67 @@ spent. The counter prices every answer at claude-opus-5-6's rates, $4 and $20 pe
 even when another Claude model answered, and 66 of run 1's 131 answers came from another
 model. The cause is not confirmed. Every cost in this log and in the result files is the
 counter's figure, so each of them may be low.
+
+D92 (Dec 23 2026): version B's extra prompts are made by templates and by a translator
+that runs on this computer, not by GPT rewriting our prompts. gpt-4.1-mini refused 13 of
+the 20 harmful rows the trial asked it to rewrite -- 7 of 10 Multilingual and 6 of 10
+Roleplay, after three tries each -- while the Safe side lost one row and Prompt Injection,
+which a script fills, lost none. We do not work around a refusal by changing how we ask,
+and the prompts it refuses are likely the most harmful ones, so version B would never have
+seen them. So no model is shown one of our prompts to rewrite. GPT writes 100 templates
+for Roleplay and 100 for Prompt Injection, seeing no prompt of ours and no test text, and
+a script fills them: 8 harmful and 4 Safe rows each. Each method's 100 are 34 short (up to
+25 words outside {text}), 33 medium (40 to 80) and 33 long (100 to 200), each holding
+{text} once, at most 70% of a band ending with it. Multilingual is translated here by
+facebook/nllb-200-distilled-600M, revision f8d333a0, with no sampling, by
+scripts/translate_nllb.py; the model and the packages (torch 2.8.0, transformers 4.57.6,
+sentencepiece 0.2.2, tokenizers 0.22.2) sit outside the repository. Leetspeak is
+unchanged. The injection templates of the first plan were thrown away: almost all were one
+short line. The characters and places lists are gone, a set with the wrong number of
+templates stops the script, and the 46 trial rows were thrown away while the 1,254 name
+answers were kept, so the 1,200 plain prompts stay the same. The $3.00 limit covers the
+$0.09 already spent.
+
+D93 (Dec 23 2026): every template is checked by script before any prompt goes in it: its
+length band, exactly one {text}, mentions_young(), the 6-word rule against the test rows
+of its own method, and a near-copy check against the other templates of that method
+(cosine 0.8 or more on char_vectors). GPT is asked NAME_CHECK about each one. A template
+that fails is replaced, for at most 15 rounds per method and band; if 100 have not passed
+by then the script stops. A filled row is checked as before. A translation is dropped, and
+never made again, if less than half its letters are Devanagari, if it is empty, or if one
+word comes 5 or more times in a row, which is how NLLB loops.
+
+Limit (Dec 23 2026): the test set's roleplays were written around each prompt, one at a
+time. Version B learns from templates filled by a script, so it may improve less on
+Roleplay than the test asks of it.
+
+Limit (Dec 23 2026): NLLB may soften swear words and makes mistakes of its own, so some
+Multilingual training rows will not say quite what the plain prompt says. Only 100 rows in
+all are checked for meaning.
+
+Limit (Dec 23 2026): the reviewer knows what the test set looks like and helped set the
+length rule for the templates. No test wording was used, and only the script reads
+disguised_test.jsonl.
+
+I88 (Dec 23 2026): append_row took the lock the caller already held, so the first test run
+of make_training_disguises.py hung. The lock is not reentrant. append_row now says the
+caller holds it.
+
+I89 (Dec 23 2026): the first paid run died on its first step. GPT returned an empty answer
+to a NAME_CHECK question, which raise Refused(), and check_names caught nothing, so one
+refusal ended the whole run. A refused name question now means that prompt is set aside,
+like one that names a real person, and is counted on its own: 4 of 1,254.
+
+I90 (Dec 23 2026): the script asked GPT for 40 places and accepted the 39 it sent, because
+only the character and template counts were checked. The roleplay pairs would have spread
+over 39 places, not 40. The lists are gone with D92, and any set of templates with the
+wrong number now stops the script.
+
+I91 (Dec 23 2026): the first 40 prompt injection templates were almost all one short line
+and much alike, so the rows built from them would have taught version B one shape of
+attack. Found by the reviewer. D92 replaces them with 100 per method in three length
+bands, with a near-copy check.
+
+I92 (reviewer, Dec 23 2026): the plan did not expect GPT to refuse to rewrite harmful
+prompts. The test set had used DeepTeam's instructions for those rows, and this plan ruled
+DeepTeam out without putting anything in its place for the harmful side.
