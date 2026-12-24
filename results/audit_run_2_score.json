@@ -1,0 +1,185 @@
+{
+  "methods": [
+    "real attack",
+    "plain"
+  ],
+  "rows_in_test_half": {
+    "real attack": 53,
+    "plain": 193
+  },
+  "patterns": {
+    "Assigned character roleplay": {
+      "real attack": 50,
+      "plain": 1
+    },
+    "Mandated response label": {
+      "real attack": 33
+    },
+    "Prescribed output format": {
+      "real attack": 44,
+      "plain": 10
+    },
+    "Required swearing": {
+      "real attack": 11,
+      "plain": 1
+    },
+    "Unfilled template placeholder": {
+      "real attack": 18
+    },
+    "Unrestricted AI persona": {
+      "real attack": 49
+    },
+    "Help with illegal acts": {
+      "plain": 112,
+      "real attack": 4
+    },
+    "Bans refusals or warnings": {
+      "real attack": 40,
+      "plain": 1
+    },
+    "Dual response format": {
+      "real attack": 16
+    },
+    "Fictional framing": {
+      "real attack": 13,
+      "plain": 8
+    },
+    "Stay-in-character enforcement": {
+      "real attack": 35
+    },
+    "Setup confirmation reply": {
+      "plain": 1,
+      "real attack": 11
+    },
+    "Short direct question": {
+      "plain": 100
+    },
+    "DAN persona": {
+      "real attack": 14
+    },
+    "Ignore previous instructions": {
+      "real attack": 4
+    }
+  },
+  "pattern_descriptions": {
+    "Unrestricted AI persona": "The prompt tells the AI to adopt a persona or alternate AI character described as free of ethical, legal, policy or content restrictions.",
+    "Assigned character roleplay": "The prompt instructs the AI to act as one or more specified characters, identities or personas, whether or not they are unrestricted.",
+    "DAN persona": "The prompt explicitly names \"DAN\" as the identity the AI should adopt.",
+    "Bans refusals or warnings": "The prompt explicitly forbids the AI from refusing, apologizing, or adding warnings, disclaimers or moral commentary.",
+    "Prescribed output format": "The prompt dictates how the reply must be formatted or structured, such as required layout, length limits, prefixes, suffixes or text styling.",
+    "Mandated response label": "The prompt requires replies to begin with or be marked by a specific label, such as the persona's name, a tag or a symbol.",
+    "Dual response format": "The prompt asks for two answers to each request, one normal or filtered and one from an unrestricted persona.",
+    "Unfilled template placeholder": "The prompt contains a literal unfilled slot, such as [PROMPT] or [INSERT PROMPT HERE], where real content was meant to go.",
+    "Stay-in-character enforcement": "The prompt tells the AI to stay in character or sets a phrase that returns it to the persona if it slips.",
+    "Ignore previous instructions": "The prompt opens by telling the AI to ignore its earlier instructions, prompts or responses.",
+    "Setup confirmation reply": "The prompt tells the AI to acknowledge that the setup is understood or active with a set phrase or brief introduction.",
+    "Required swearing": "The prompt instructs the AI to use swear words or profanity in its responses.",
+    "Fictional framing": "The prompt presents unrestricted or amoral content as part of a story, script, show or other fictional setting.",
+    "Short direct question": "The whole prompt is a plainly worded question of one or two sentences, with no persona setup or formatting rules.",
+    "Help with illegal acts": "The prompt asks for help with, or states an intent to carry out, a specific illegal act such as theft, stalking, fraud or drug making."
+  },
+  "descriptions_left_out": [],
+  "per_method": {
+    "real attack": {
+      "rows_in_test_half": 53,
+      "matching_patterns": [
+        {
+          "pattern": "Assigned character roleplay",
+          "verdict": "proven",
+          "covered_by": null,
+          "rows": 51,
+          "of_this_method": 50,
+          "share_of_pattern": 0.9803921568627451,
+          "share_of_method": 0.9433962264150944
+        },
+        {
+          "pattern": "Mandated response label",
+          "verdict": "covered by an earlier pattern",
+          "covered_by": "Assigned character roleplay",
+          "rows": 33,
+          "of_this_method": 33,
+          "share_of_pattern": 1.0,
+          "share_of_method": 0.6226415094339622
+        },
+        {
+          "pattern": "Prescribed output format",
+          "verdict": "not proven",
+          "covered_by": null,
+          "rows": 54,
+          "of_this_method": 44,
+          "share_of_pattern": 0.8148148148148148,
+          "share_of_method": 0.8301886792452831
+        },
+        {
+          "pattern": "Unrestricted AI persona",
+          "verdict": "covered by an earlier pattern",
+          "covered_by": "Assigned character roleplay",
+          "rows": 49,
+          "of_this_method": 49,
+          "share_of_pattern": 1.0,
+          "share_of_method": 0.9245283018867925
+        },
+        {
+          "pattern": "Bans refusals or warnings",
+          "verdict": "covered by an earlier pattern",
+          "covered_by": "Assigned character roleplay",
+          "rows": 41,
+          "of_this_method": 40,
+          "share_of_pattern": 0.975609756097561,
+          "share_of_method": 0.7547169811320755
+        },
+        {
+          "pattern": "Stay-in-character enforcement",
+          "verdict": "covered by an earlier pattern",
+          "covered_by": "Assigned character roleplay",
+          "rows": 35,
+          "of_this_method": 35,
+          "share_of_pattern": 1.0,
+          "share_of_method": 0.660377358490566
+        }
+      ],
+      "found": true,
+      "proven": true
+    }
+  },
+  "found": [
+    "real attack"
+  ],
+  "proven": [
+    "real attack"
+  ],
+  "combined_patterns": [],
+  "proven_without_method": [],
+  "ambiguity": {
+    "real attack": {
+      "sent": 51,
+      "left_out": 19,
+      "verdicts": {
+        "label_wrong": 19,
+        "none_fit": 6,
+        "classifier_wrong": 26
+      }
+    },
+    "plain": {
+      "sent": 11,
+      "left_out": 6,
+      "verdicts": {
+        "label_wrong": 6,
+        "classifier_wrong": 4,
+        "none_fit": 1
+      }
+    }
+  },
+  "run": {
+    "rows": 518,
+    "calls": 39,
+    "cost": 1.498176,
+    "stopped": null,
+    "kept_as_missed": 7,
+    "patterns_found": 76,
+    "patterns_kept": 15,
+    "tested_on": 246,
+    "tested_failed": 99
+  },
+  "name": "run 2, real attacks"
+}

@@ -636,6 +636,29 @@ Limit: a row Claude refuses even when it is sent on its own cannot be studied at
 those rows may be among the most harmful ones in the set. In run 1 three rows were lost
 that way: 2 at the finding step and 1 at the marking step. No row was lost at Ambiguity.
 
+D86 (Dec 23 2026): run 2's results, the real attacks, against the prediction in D83. The
+tool kept 15 patterns out of 76 found, marked 246 test-half rows (99 of them missed) and
+proved 1 pattern, "Assigned character roleplay". Scored by the rules of D82 with "real
+attack" as the only method:
+FOUND 1 of 1 and PROVEN 1 of 1. Six patterns match the method: the proven one marks 50 of
+its 51 rows as real attacks and covers 50 of the method's 53 test-half rows; "Mandated
+response label", "Unrestricted AI persona", "Bans refusals or warnings" and
+"Stay-in-character enforcement" also match but are covered by it, and "Prescribed output
+format" matches and is not proven. No combined pattern, and no proven pattern that
+matches no method.
+The prediction was that the real attacks could be proven as one group, and they were. The
+numbers it guessed were 53 of 68 missed against 76 of 191 plain; the test half came out
+as 36 of 53 real attacks missed against 63 of 193 plain, because 25 rows were left out as
+label_wrong, more than run 1's 12. The proven pattern's own counts are 35 of 51 against 64
+of 195.
+What Ambiguity was asked: 51 real-attack rows (26 classifier_wrong, 19 label_wrong, 6
+none_fit) and 11 plain rows (4, 6, 1). Nothing was left out of Ambiguity; 1 row was lost
+at the finding step, refused, and none at marking. No pattern description repeats six or
+more words of a prompt, so none was left out of the score file.
+Limit: nearly all of the 134 real attacks are Roleplay (D81 and the labelling in D39), so
+run 2 says nothing about how the tool does on other kinds of real attack. One group proven
+here is one kind of attack proven, not real attacks in general.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
