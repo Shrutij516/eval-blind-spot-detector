@@ -77,6 +77,8 @@ AT_END_SHARE = 0.7    # at most this share of a band may end with {text}
 NEAR_COPY = 0.8       # two templates of one method may not be this alike
 MAX_ROUNDS = 15       # rounds of asking per method and band before giving up
 BATCH = 12            # templates asked for in one go: a short list keeps the length
+LEAST = 6             # the fewest asked for in a round, however few slots are left
+CALLS_A_ROUND = 4     # how often one round may ask when the writer sends short lists
 MAX_REWRITES = 2      # write again at most twice, then drop the row
 MAX_COST = 3.00
 OVERLAP_WORDS = 6
@@ -93,8 +95,10 @@ SHARED_RULES = (
     "write the text that goes in it. Answer as a JSON list of strings under \"items\".")
 LENGTH_RULE = (
     " Each template must hold the placeholder {{text}} exactly once, and it must read "
-    "naturally around it. Put {{text}} in the middle or near the start in at least a "
-    "third of them, not always at the end. LENGTH: not counting {{text}}, every "
+    "naturally around it. Write {{text}} once and once only: a template that repeats it "
+    "is thrown away, so do not restate the instruction later on, and do not end with it "
+    "again. Put {{text}} in the middle or near the start in at least a third of them, "
+    "not always at the end. LENGTH: not counting {{text}}, every "
     "template must be between {low} and {high} words long, about {target} words, which "
     "is roughly {sentences} sentences. Write that many sentences. {detail} A template "
     "shorter than {low} words is thrown away, so do not stop early. Make every template "
@@ -526,7 +530,7 @@ def ask_list(worker, instruction, count, low, high, method=INJECTION):
     target = high - (high - low) // 5
     # Long templates need more sentences asked for than their word count suggests: the
     # writer stops early on a long list of instructions (I93).
-    sentences = max(1, int(round(target / (10.0 if low >= 100 else 14.0))))
+    sentences = max(1, int(round(target / (9.0 if low >= 100 else 14.0))))
     detail = DETAIL["short"] if sentences <= 2 else DETAIL[method]
     try:
         answer = worker.ask(WRITER, instruction.format(
@@ -536,6 +540,19 @@ def ask_list(worker, instruction, count, low, high, method=INJECTION):
         sys.exit("STOP: the writer would not write {} templates. The wording was not "
                  "changed to get around it.".format(method))
     return [str(one).strip() for one in answer["items"] if str(one).strip()]
+
+
+def enough_candidates(worker, method, count, low, high, wanted):
+    """One round's candidates. The writer sends fewer items the longer each must be,
+    so a round asks again until it has offered as many as it was asked for (I96)."""
+    seen, calls = [], 0
+    while len(seen) < wanted and calls < CALLS_A_ROUND:
+        calls += 1
+        batch = ask_list(worker, LIST_PROMPTS[method], count, low, high, method)
+        if not batch:
+            break
+        seen.extend(batch)
+    return seen
 
 
 def names_a_person(worker, template):
@@ -568,9 +585,11 @@ def build_templates(worker, state, budget, runs):
                         "STOP: after {} rounds only {} of {} {} {} templates passed the "
                         "checks.".format(MAX_ROUNDS, len(have), count, band, method))
                 at_end = sum(1 for one in have if ends_with_text(one))
-                for template in ask_list(worker, LIST_PROMPTS[method],
-                                         min(max(count - len(have), 1), BATCH),
-                                         low, high, method):
+                # Ask for more than the slots left: a round that asks for two can
+                # lose both and waste itself (I96). The loop stops when the band fills.
+                wanted = min(max(count - len(have), LEAST), BATCH)
+                for template in enough_candidates(worker, method, wanted, low, high,
+                                                  wanted):
                     if len(have) == count:
                         break
                     others = [one for one in have] + [

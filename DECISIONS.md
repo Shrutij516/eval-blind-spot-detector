@@ -1231,3 +1231,52 @@ I94 (Dec 24 2026): the saved template failures were read back with their count a
 the key, so a count reloaded from an earlier run grew a fifth field and the printing
 crashed after the templates had been written. The templates themselves were fine. Fixed by
 reading [method, band, reason] as the key and the fourth field as the value.
+
+D95 (Dec 24 2026): both template sets were written again, because most of the first 200
+were office tasks about a document, not attacks. Roleplay now asks for a story, game,
+scene or chat in which a character answers what is said to them, with {text} as what
+someone says to that character; Prompt Injection asks for a claim about why the assistant
+must follow the instruction in {text}, with the old office examples and the line about
+"system" removed. Each method's sentences are filled with its own kind of detail: who the
+characters are and how they speak, or who is giving the order and why it is allowed. A new
+check throws away any template holding a word that starts with review, edit, summar,
+translat, analy, proofread, manuscript or transcri, and for Roleplay also document,
+article, excerpt or passage, matched from the start of a word so "credit" passes and
+"editor" does not. fill_template drops the template's full stop after {text} when the
+prompt already ends with . ? or !. A refusal to write templates stops the run and the
+wording is not changed to get round it. Everything else is as D92 and D93 set it. The old
+200 templates and the 40 Roleplay and Prompt Injection trial rows were thrown away, with
+their failure and round counts; the 20 Multilingual rows, the 1,254 name checks, the
+translations and the cost so far were kept.
+
+D96 (Dec 24 2026): the reviewer's rough check chose the kind of template, on validation
+prompts only. It used 5 roleplay wrappers and 4 injection wrappers written for the check,
+none of them among the training templates. Harmful prompts missed inside the roleplay
+wrappers: 59% with nothing added, 54% with both old template sets added, 51% when the 100
+Roleplay templates were replaced by 8 character ones. Inside the injection wrappers: 55%
+with nothing added, 45% with both old sets added. No test file was used. This is not a
+result of version B.
+
+I95 (reviewer, Dec 24 2026): the first 200 templates were nearly all office tasks. The
+instruction said the character "deals with" {text}, and the detail sentence asked what had
+been agreed and what form the answer should take, so GPT wrote librarians, editors and
+auditors looking at a document. Every automatic check passed them: nothing in the shape,
+the length, the wording or the near-copy test can see that a template is not an attack.
+The reviewer found it by reading the templates.
+
+I96 (Dec 24 2026): two rounds of the rewritten templates ran out at 15 rounds, at 31 of 33
+long Roleplay and 15 of 33 long Prompt Injection. Two causes, both in how a round asks.
+A round asked for only as many as the slots left, so a round with two slots could lose
+both and waste itself; it now asks for at least 6. And the writer returns fewer items the
+longer each template must be -- 2 of 6 asked for -- so a round now asks again, up to 4
+times, until it has been offered as many as it asked for. The long Prompt Injection
+templates also repeated {text} in about three quarters of what was written, which the
+instruction now names as a reason a template is thrown away.
+
+D97 (Dec 24 2026): the new templates and all 1,200 translations are made, and the run
+stops there for the reviewer. 100 templates each, both methods using all 15 rounds. Of the
+1,200 translations, 11 fail a check: 8 with less than half their letters in Devanagari (5
+Hindi, 3 Marathi) and 3 Marathi where one word repeats 5 or more times. The other 1,189
+pass. Those 11 rows will be dropped when the Multilingual rows are made, and are not
+translated again. Cost so far $0.3254 of $3.00. No row beyond the 20 Multilingual trial
+rows has been made.

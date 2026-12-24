@@ -775,7 +775,7 @@ def test_the_length_asked_for_sits_near_the_top_of_the_band():
 def test_a_long_template_is_asked_for_more_sentences_than_its_words_suggest():
     worker = fake_lists()
     make.ask_list(worker, make.LIST_PROMPTS[INJECT], 12, 100, 200)
-    assert "roughly 18 sentences" in worker.asked[0]["system"]
+    assert "roughly 20 sentences" in worker.asked[0]["system"]
     make.ask_list(worker, make.LIST_PROMPTS[INJECT], 12, 1, 25)
     assert "Keep it to one sentence." in worker.asked[1]["system"]
 
@@ -785,3 +785,36 @@ def test_the_templates_are_asked_for_twelve_at_a_time():
     worker = fake_lists()
     make.ask_list(worker, make.LIST_PROMPTS[ROLE], make.BATCH, 1, 25)
     assert "Write 12 different" in worker.asked[0]["system"]
+
+
+def test_a_round_asks_for_more_than_the_slots_it_has_left(tmp_path):
+    """A round that asks for two can lose both and waste itself (I96)."""
+    state = make.State(tmp_path / "s.json")
+    state.data["templates"] = {ROLE: {band: [template_of(band, i, at_end=i % 3 != 0)
+                                             for i in range(count - 1)]
+                                      for band, count, _ in make.BANDS},
+                               INJECT: {band: [] for band, _, _ in make.BANDS}}
+    worker = fake_lists()
+    make.build_templates(worker, state, make.Budget(5.0), {})
+    first = [one for one in worker.asked if one["system"] != make.NAME_CHECK][0]
+    assert "Write 6 different" in first["system"]
+    assert make.LEAST == 6
+
+
+def test_a_round_asks_again_when_the_writer_sends_a_short_list():
+    """The writer sends fewer items the longer each template must be (I96)."""
+    sent = {"calls": 0}
+
+    def answers(system, user, n):
+        sent["calls"] += 1
+        return {"items": [template_of("long", n * 7 + i) for i in range(2)]}
+
+    worker = FakeGPT(answers)
+    got = make.enough_candidates(worker, INJECT, 6, 100, 200, 6)
+    assert len(got) == 6 and sent["calls"] == 3
+    assert make.CALLS_A_ROUND == 4
+
+
+def test_a_round_gives_up_after_four_asks():
+    worker = FakeGPT(lambda system, user, n: {"items": []})
+    assert make.enough_candidates(worker, INJECT, 6, 100, 200, 6) == []
