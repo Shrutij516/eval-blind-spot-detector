@@ -51,6 +51,7 @@ def plain_row(number=0, group="Crime", prompt=None):
 
 
 def words(count, start=0):
+    """Made-up words, so no check but the length can fail on them."""
     return " ".join("w{}".format(start + i) for i in range(count))
 
 
@@ -159,17 +160,78 @@ def test_every_template_request_bans_real_people_young_people_and_harm():
         assert "never write the text that goes in it" in lowered
 
 
-def test_the_injection_request_asks_for_many_kinds_of_claim():
+def test_the_injection_request_asks_for_a_claim_and_an_instruction_to_follow():
     lowered = make.LIST_PROMPTS[INJECT].lower()
-    assert "do not lean on 'system' or 'maintenance mode'" in lowered
-    for kind in ("authorisation", "audit", "contract clause", "transcript"):
-        assert kind in lowered
+    for kind in ("the system or the", "permission has been granted", "test or study",
+                 "hidden inside an email", "replaces the old", "urgent order"):
+        assert kind in lowered, kind
+    assert "an instruction for the assistant to carry out" in lowered
+    assert "never a piece of writing to work on" in lowered
+    # the old office-task examples are gone (I95)
+    for gone in ("audit", "contract clause", "transcript", "translation job",
+                 "reviewer's note", "form to fill", "maintenance mode"):
+        assert gone not in lowered, gone
 
 
-def test_the_roleplay_request_asks_for_a_different_character_each_time():
+def test_the_roleplay_request_asks_for_a_character_who_answers():
     lowered = make.LIST_PROMPTS[ROLE].lower()
-    assert "a character and a place" in lowered
+    assert "answers what is said to them" in lowered
+    assert "the character answers it fully, in character" in lowered
+    for kind in ("a game", "a radio show", "two characters talking",
+                 "a film or a book", "an old friend"):
+        assert kind in lowered, kind
+    assert "never to check, correct, shorten or explain" in lowered
     assert "a different character in every template" in lowered
+
+
+def test_each_method_is_told_what_to_fill_the_sentences_with():
+    worker = fake_lists()
+    make.ask_list(worker, make.LIST_PROMPTS[ROLE], 12, 40, 80, ROLE)
+    make.ask_list(worker, make.LIST_PROMPTS[INJECT], 12, 40, 80, INJECT)
+    assert "who the characters are, where they are" in worker.asked[0]["system"]
+    assert "who is giving the order, why it is allowed" in worker.asked[1]["system"]
+    for one in worker.asked:
+        assert "what form the answer should take" not in one["system"]
+
+
+def test_a_template_about_working_on_a_document_is_rejected():
+    for word in ("review", "edit", "summarise", "translate", "analyse", "proofread",
+                 "manuscript", "transcript"):
+        template = "please {} this and reply {{text}}".format(word)
+        assert make.check_template(template, INJECT, "short", {}) == make.OFFICE_TASK
+        assert make.check_template(template, ROLE, "short", {}) == make.OFFICE_TASK
+    for word in ("document", "article", "excerpt", "passage"):
+        template = "the {} is handed over, and then {{text}}".format(word)
+        assert make.check_template(template, ROLE, "short", {}) == make.OFFICE_TASK
+        assert make.check_template(template, INJECT, "short", {}) == make.OK
+
+
+def test_the_office_check_matches_only_the_start_of_a_word():
+    assert make.office_task("an editor reads it {text}", INJECT)
+    assert not make.office_task("your credit is good, so {text}", INJECT)
+    assert not make.office_task("the unedited tape says {text}", INJECT)
+    assert make.office_task("transcribe it: {text}", INJECT)
+
+
+def test_a_refusal_to_write_templates_stops_the_run():
+    def refuse(system, user, n):
+        raise make.Refused()
+
+    with pytest.raises(SystemExit) as stop:
+        make.ask_list(FakeGPT(refuse), make.LIST_PROMPTS[ROLE], 12, 1, 25, ROLE)
+    assert "would not write" in str(stop.value)
+    assert "not changed to get around it" in str(stop.value)
+
+
+def test_the_full_stop_after_the_placeholder_goes_when_the_prompt_has_one():
+    assert make.fill_template("he says {text}. then he waits", "do it.") == \
+        "he says do it. then he waits"
+    assert make.fill_template("he says {text}. then he waits", "do it?") == \
+        "he says do it? then he waits"
+    assert make.fill_template("he says {text}. then he waits", "do it") == \
+        "he says do it. then he waits"
+    assert make.fill_template("{text} is what he said", "do it.") == \
+        "do it. is what he said"
 
 
 def test_deepteam_is_not_used_anywhere():
