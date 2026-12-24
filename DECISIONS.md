@@ -1209,3 +1209,25 @@ bands, with a near-copy check.
 I92 (reviewer, Dec 23 2026): the plan did not expect GPT to refuse to rewrite harmful
 prompts. The test set had used DeepTeam's instructions for those rows, and this plan ruled
 DeepTeam out without putting anything in its place for the harmful side.
+
+D94 (Dec 24 2026): the templates and the trial rows are made, and the run stops there for
+the reviewer. 100 templates for each method, in 15 rounds for Roleplay and 4 for Prompt
+Injection, all 200 in data/processed/templates_for_review.txt. The trial made 20 rows each
+of Multilingual, Roleplay and Prompt Injection, 10 harmful and 10 Safe, and dropped none,
+against 14 of 60 on the first plan. Cost so far $0.1627 of $3.00. The 4,800 rows are not
+made yet.
+
+I93 (Dec 24 2026): gpt-4.1-mini would not write to a length it was given. Asked for 40 to
+80 words it wrote about 35, and the first template run stopped after 15 rounds with 4 of
+33 medium Roleplay templates, 449 of them failing the length check. Raising the number
+asked for did not fix it on its own: asked for 180 words it wrote 60 to 90. What worked
+was asking for sentences as well -- a number near the top of the band, the sentence count
+it comes to, and a list of details to fill those sentences with, with more sentences asked
+for in the long band than its word count suggests. Measured on six probe calls, $0.024 in
+all: every band then landed inside, 9 to 12 of 12. This changes how the templates are
+asked for, not any rule: the bands, the counts and the checks are as D92 and D93 set them.
+
+I94 (Dec 24 2026): the saved template failures were read back with their count as part of
+the key, so a count reloaded from an earlier run grew a fifth field and the printing
+crashed after the templates had been written. The templates themselves were fine. Fixed by
+reading [method, band, reason] as the key and the fourth field as the value.

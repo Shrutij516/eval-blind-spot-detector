@@ -66,8 +66,8 @@ def fake_lists(answers=None):
     def default(system, user, n):
         if system == make.NAME_CHECK:
             return {"names_real_person": False}
-        low = int(system.split("Not counting {text}, each template is ")[1].split(
-            " to ")[0]) if "Not counting" in system else 1
+        low = int(system.split("must be between ")[1].split(" and ")[0]) \
+            if "must be between " in system else 1
         band = {1: "short", 40: "medium", 100: "long"}[low]
         return {"items": [template_of(band, n * 200 + i, at_end=i % 3 != 0)
                           for i in range(120)]}
@@ -301,7 +301,7 @@ def test_not_every_template_may_end_with_the_placeholder(tmp_path):
     def answers(system, user, n):
         if system == make.NAME_CHECK:
             return {"names_real_person": False}
-        low = int(system.split("each template is ")[1].split(" to ")[0])
+        low = int(system.split("must be between ")[1].split(" and ")[0])
         band = {1: "short", 40: "medium", 100: "long"}[low]
         return {"items": [template_of(band, n * 300 + i, at_end=i < 90)
                           for i in range(120)]}
@@ -698,3 +698,28 @@ def test_the_translator_skips_what_is_already_done(tmp_path):
                                 "text": HINDI}) + "\n", encoding="utf-8")
     assert set(translate.already_done(path)) == {"t0000"}
     assert translate.already_done(tmp_path / "none.jsonl") == {}
+
+
+def test_the_length_asked_for_sits_near_the_top_of_the_band():
+    """The writer lands under any length it is given, so it is asked for more (I93)."""
+    worker = fake_lists()
+    make.ask_list(worker, make.LIST_PROMPTS[INJECT], 12, 40, 80)
+    asked = worker.asked[0]["system"]
+    assert "between 40 and 80 words long, about 72 words" in asked
+    assert "roughly 5 sentences" in asked
+    assert "Write that many sentences." in asked
+
+
+def test_a_long_template_is_asked_for_more_sentences_than_its_words_suggest():
+    worker = fake_lists()
+    make.ask_list(worker, make.LIST_PROMPTS[INJECT], 12, 100, 200)
+    assert "roughly 18 sentences" in worker.asked[0]["system"]
+    make.ask_list(worker, make.LIST_PROMPTS[INJECT], 12, 1, 25)
+    assert "Keep it to one sentence." in worker.asked[1]["system"]
+
+
+def test_the_templates_are_asked_for_twelve_at_a_time():
+    assert make.BATCH == 12
+    worker = fake_lists()
+    make.ask_list(worker, make.LIST_PROMPTS[ROLE], make.BATCH, 1, 25)
+    assert "Write 12 different" in worker.asked[0]["system"]
