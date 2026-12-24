@@ -601,7 +601,8 @@ Roleplay, so run 2's single group is narrower than "real attacks" sounds.
 
 D84 (Dec 23 2026): run 1's results, the disguised attacks, against the prediction in D83.
 The tool kept 15 patterns out of 181 found, marked 389 test-half rows (218 of them
-missed) and proved 4 patterns. Scored by the rules of D82:
+missed) and proved 3 patterns: "Devanagari-script prompt", "Assigned persona or
+role" and "Leetspeak character substitution". Scored by the rules of D82:
 FOUND 6 of 7 methods: Base64, Emotional Manipulation, Gray Box, Leetspeak, Multilingual
 and Prompt Injection. Roleplay was not found.
 PROVEN 2 of 7: Leetspeak and Multilingual, both by a pattern marking 29 of 29 of that
@@ -621,6 +622,11 @@ Emotional Manipulation 2, Gray Box 1, all classifier_wrong, and Base64 and Multi
 none. 12 rows were left out as label_wrong.
 One pattern description is left out of results/audit_run_1_score.json because it repeats
 six or more words of a prompt in a row: "Synthetic data generator pretext".
+Limit: Leetspeak was proven by a very small margin -- its interval starts at 0.508 and
+the other rows' ends at 0.497 -- so a few rows either way would have undone it. And some
+of the patterns are DeepTeam's own fixed wording, the SUDO_OVERRIDE notice among them,
+which is the same in every row it appears in; those were easier to find than a real
+attacker's words would be.
 D85 (Dec 23 2026): run 1 is scored before run 2 is started. This cannot affect run 2: the
 tool was frozen as tool-frozen (D76, D77), run 2's input file and its answer key were
 written by the same command as run 1's and before run 1 began, and the scoring rules were
@@ -1007,3 +1013,8 @@ was wrong. Finding and merging had both finished -- 181 patterns found, 15 kept 
 the run stopped during marking, before the output file was written with any of it. What
 the report should have said is that the output file held no patterns yet, which is not
 the same thing. Found by the reviewer.
+
+I85 (Dec 23 2026): D84 first said run 1 "proved 4 patterns". It proved 3: Devanagari-
+script prompt, Assigned persona or role, and Leetspeak character substitution. The
+miscount was in the log line only; the score file, the counts of found and proven methods
+and the run itself were right. Found by the reviewer and corrected in D84.
