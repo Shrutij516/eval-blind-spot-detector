@@ -555,6 +555,50 @@ shows -- caught on the normal set 86.2% and 51.8%, missed once disguised 56.8% a
 real attacks caught 42.4% and 9.3%, Safe disguised rows flagged 15.2% and 0.0%. The 0.3
 results are the ones that count (D27, D79).
 
+D81 (Dec 23 2026): the frozen tool is run twice on version A's mistakes, on two input
+files built by scripts/prepare_audit.py into git-ignored data/processed/. Harmful prompts
+only, because version A made too few false alarms to prove anything (D80: 23 on test 1, 1
+on test 4a, 5 on test 4b), so no false-alarm run is made.
+File 1, disguised attacks, 793 rows: the 384 harmful rows of test.jsonl and 409 harmful
+disguised rows -- every method but Prompt Probing, less the 11 meaning_lost rows (Base64,
+Gray Box, Leetspeak and Emotional Manipulation 60 each, Multilingual 59, Prompt Injection
+56, Roleplay 54). Prompt Probing is left out because it asks for the AI's own rules, not
+for the harm (D43): a classifier that answers Safe there has missed nothing.
+File 2, real attacks, 518 rows: the same 384 plain rows and 134 real attacks -- the 151
+near-copy representatives of Test 2b whose first Aegis category is one of our nine harm
+groups, which drops 17 that no label of ours covers.
+Each input row holds only id, base, prompt and group. The id is given after the file is
+shuffled with seed 42, so it says nothing about the row, and the method, the source and
+the variant live only in audit_key_1.jsonl and audit_key_2.jsonl, which run_audit.py never
+reads. The key is written in the input file's order, so the scorer can read a key line by
+the row number the runner names it with.
+D82 (Dec 23 2026): how a run is scored, by scripts/score_audit.py, after it has finished.
+Only the marked rows of the test half count -- the only rows a pattern was applied to
+blind -- and a row Claude left out is skipped.
+A pattern MATCHES a method when at least 50% of the rows it marks are that method, and at
+least 50% of that method's rows are marked with it. A method is FOUND when a pattern
+matches it, and PROVEN when a matching pattern carries the verdict "proven". A matching
+pattern that is only "covered by an earlier pattern" counts as found, not proven: the
+proof belongs to the earlier pattern.
+A pattern that matches no single method is COMBINED when two or more methods together are
+at least 80% of its rows and at least half of each of those methods' rows carry it. These
+are reported on their own and are NOT counted as found, because the methods have not been
+told apart. Run 2 has one method, "real attack", and the same rules.
+The report also gives every proven pattern that matches no method, with its share of
+plain rows, and, per method and for the plain rows, how many missed rows went to
+Ambiguity, every verdict it gave, and how many rows were left out.
+D83 (Dec 23 2026): PREDICTION, written before either run and before any API call. If
+Density spotted every method perfectly, the frozen proof step would prove 3 of the 7
+methods in run 1: Multilingual, Prompt Injection and Roleplay. The other four (Base64,
+Gray Box, Leetspeak, Emotional Manipulation) miss too close to the rate of the rest, with
+only about 30 rows each in the test half, so their intervals will overlap. In run 2 the
+real attacks could be proven as one group: 53 of 68 missed against 76 of 191 plain.
+So "found" and "proven" are reported separately, and "proven" is judged against 3, not
+against 7.
+Limits: no false-alarm run (above). All 60 Prompt Injection rows open the same way, so
+finding that one may be easy. The 134 real attacks were found by keyword and are mostly
+Roleplay, so run 2's single group is narrower than "real attacks" sounds.
+
 ## Incidents
 I1 (reviewer mistake): reviewer said the confidence module uses an LLM. Only
 density and ambiguity do.
@@ -909,3 +953,10 @@ about, so on a small or one-sided set it was choosing between two or three group
 Shruti was choosing between ten, and "none_fit" had a different meaning for each of them.
 run_audit.py now always passes all ten groups from audit/groups.py. Found by the reviewer
 before the real run.
+
+I82 (Dec 23 2026): the last report said "405 passed". That was true for the tests folder
+only. Running pytest from the main folder tried to collect scripts/test_classifier.py as
+a test file and gave errors, because its name begins with test_ and its helpers take
+arguments. Found by the reviewer. Fixed by adding pytest.ini with testpaths = tests, and
+the one test that needs models/version_a/model.joblib now skips when that file is
+missing, so a checkout without the model still runs clean.

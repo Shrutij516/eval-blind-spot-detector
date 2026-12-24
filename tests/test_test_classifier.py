@@ -355,6 +355,8 @@ def test_a_lower_cutoff_turns_not_sure_into_an_answer():
 
 
 def test_the_model_hash_is_compared_with_the_frozen_one():
+    if not exam.DEFAULT_MODEL.exists():
+        pytest.skip("version A's model.joblib is not in this checkout")
     found, wanted = exam.check_model(exam.DEFAULT_MODEL)
     assert len(found) == 64
     assert wanted == found, "version A's model.joblib is not the frozen one"
