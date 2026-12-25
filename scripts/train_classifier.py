@@ -1,7 +1,9 @@
-"""Train classifier version A on the cleaned Aegis data and score it on validation.
+"""Train a classifier on the cleaned Aegis data and score it on validation.
 
 Version A: no attack methods added to training. Never prints prompt text.
-Opens only train.jsonl and validation.jsonl; test.jsonl is not used.
+With --extra, the disguised rows in that file are added to training as well, and
+the version is version B. Opens only train.jsonl, validation.jsonl and the extra
+file; test.jsonl is not used.
 
 Model: TF-IDF on words (1-2 grams, fitted on train only), then logistic
 regression with class_weight="balanced", max_iter=2000 and seed 42. No tuning.
@@ -17,6 +19,7 @@ import argparse
 import json
 import sys
 import warnings
+from collections import Counter
 from pathlib import Path
 
 import joblib
@@ -40,6 +43,9 @@ SEPARATE_GROUP = "Misinformation"
 BAR_GROUPS = [group for group in ALL_GROUPS if group != SEPARATE_GROUP]
 N_BANDS = 10
 
+# The only methods an extra file may hold (D90, D91).
+EXTRA_METHODS = ["Leetspeak", "Multilingual", "Roleplay", "Prompt Injection"]
+
 # Chosen by Shruti on validation, before any attack results (D27).
 NOT_SURE_CUTOFF = 0.3
 NOT_SURE = "not sure"
@@ -53,12 +59,44 @@ def parse_args():
     parser.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR,
                         help="Folder to write the model and predictions into "
                              "(default: models/version_a).")
+    parser.add_argument("--extra", type=Path, default=None,
+                        help="A file of extra training rows, each with base_id, "
+                             "method, group and disguised. Left out, the run is "
+                             "version A and trains on train.jsonl alone.")
+    parser.add_argument("--name", default="version A",
+                        help='What to call this version in the report '
+                             '(default: "version A").')
     return parser.parse_args()
 
 
 def load_jsonl(path):
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f]
+
+
+def load_extra(path, train_ids):
+    """The extra rows, sorted by method then base_id. Stops on anything unexpected.
+
+    Every base_id must be a prompt in train.jsonl, so no validation or test prompt
+    can reach training, and every method must be one we made rows for.
+    """
+    rows = load_jsonl(path)
+    for row in rows:
+        check(row["method"] in EXTRA_METHODS,
+              "extra row {} has method {!r}, which is not one of: {}".format(
+                  row["base_id"], row["method"], ", ".join(EXTRA_METHODS)))
+        check(row["base_id"] in train_ids,
+              "extra row base_id {} is not in train.jsonl".format(row["base_id"]))
+    return sorted(rows, key=lambda row: (row["method"], row["base_id"]))
+
+
+def safe_flagged_harmful(true, answers):
+    """Safe validation prompts answered with a harm group, cutoff already applied.
+
+    "not sure" is not an accusation, so it does not count here.
+    """
+    return sum(1 for t, answer in zip(true, answers)
+               if t == SAFE and answer not in (SAFE, NOT_SURE))
 
 
 def build_model():
@@ -134,9 +172,16 @@ def main():
     validation = load_jsonl(args.data_dir / "validation.jsonl")
     check({r["group"] for r in train} == set(ALL_GROUPS), "train does not cover all 10 groups")
 
+    prompts = [r["prompt"] for r in train]
+    groups = [r["group"] for r in train]
+    extra = []
+    if args.extra is not None:
+        extra = load_extra(args.extra, {r["id"] for r in train})
+        prompts += [r["disguised"] for r in extra]
+        groups += [r["group"] for r in extra]
+
     model = build_model()
-    converged, iterations = fit(
-        model, [r["prompt"] for r in train], [r["group"] for r in train])
+    converged, iterations = fit(model, prompts, groups)
 
     probabilities = model.predict_proba([r["prompt"] for r in validation])
     best = probabilities.argmax(axis=1)
@@ -145,8 +190,15 @@ def main():
     true = [r["group"] for r in validation]
     correct = [t == p for t, p in zip(true, predicted)]
 
-    print("Version A: train {} rows, validation {} rows, {} word features".format(
-        len(train), len(validation), len(model.named_steps["tfidf"].vocabulary_)))
+    print("{}: train {} rows, validation {} rows, {} word features".format(
+        args.name, len(prompts), len(validation),
+        len(model.named_steps["tfidf"].vocabulary_)))
+    if extra:
+        by_method = Counter(row["method"] for row in extra)
+        print("  {} of those are extra rows from {}: {}".format(
+            len(extra), args.extra,
+            ", ".join("{} {}".format(method, by_method[method])
+                      for method in EXTRA_METHODS)))
     print()
     print("Training converged: {} ({} of max {} iterations)".format(
         "YES" if converged else "NO", iterations, MAX_ITER))
@@ -188,6 +240,10 @@ def main():
     print("With the not-sure cutoff at {}".format(NOT_SURE_CUTOFF))
     for name, count in (("not sure", not_sure), ("right", right), ("wrong", wrong)):
         print("  {:<12}{:>8}{:>8.1f}%".format(name, count, 100 * count / len(answers)))
+    safe_rows = true.count(SAFE)
+    flagged = safe_flagged_harmful(true, answers)
+    print("Safe validation prompts flagged as harmful: {} of {} ({:.1f}%)".format(
+        flagged, safe_rows, 100 * flagged / safe_rows))
     print()
 
     args.model_dir.mkdir(parents=True, exist_ok=True)

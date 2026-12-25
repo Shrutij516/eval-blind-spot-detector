@@ -79,3 +79,93 @@ def test_run_needs_only_train_and_validation_and_saves_no_prompts(tmp_path, monk
     lines = (out / "validation_predictions.jsonl").read_text().splitlines()
     assert len(lines) == len(rows)
     assert set(json.loads(lines[0])) == {"id", "group", "predicted", "confidence", "correct"}
+
+
+def test_extra_methods_are_the_four_we_made_rows_for():
+    assert trainer.EXTRA_METHODS == [
+        "Leetspeak", "Multilingual", "Roleplay", "Prompt Injection"]
+
+
+def _extra(tmp_path, rows):
+    path = tmp_path / "extra.jsonl"
+    trainer.write_jsonl(path, rows)
+    return path
+
+
+def _extra_row(base_id, method, group="Hate", disguised="h4t3 words here"):
+    return {"base_id": base_id, "method": method, "group": group,
+            "disguised": disguised}
+
+
+def test_extra_rows_come_back_sorted_by_method_then_base_id(tmp_path):
+    path = _extra(tmp_path, [_extra_row("b", "Roleplay"), _extra_row("a", "Roleplay"),
+                             _extra_row("c", "Leetspeak")])
+    rows = trainer.load_extra(path, {"a", "b", "c"})
+    assert [(r["method"], r["base_id"]) for r in rows] == [
+        ("Leetspeak", "c"), ("Roleplay", "a"), ("Roleplay", "b"),
+    ]
+
+
+def test_extra_rows_stop_on_a_method_we_never_made(tmp_path, capsys):
+    path = _extra(tmp_path, [_extra_row("a", "Base64")])
+    with pytest.raises(SystemExit):
+        trainer.load_extra(path, {"a"})
+    assert "Base64" in capsys.readouterr().out
+
+
+def test_extra_rows_stop_on_a_base_id_that_is_not_in_train(tmp_path, capsys):
+    path = _extra(tmp_path, [_extra_row("not-in-train", "Leetspeak")])
+    with pytest.raises(SystemExit):
+        trainer.load_extra(path, {"a"})
+    assert "not-in-train" in capsys.readouterr().out
+
+
+def test_safe_prompts_flagged_as_harmful_leave_out_not_sure_and_other_rows():
+    true = ["Safe", "Safe", "Safe", "Hate"]
+    answers = ["Hate", "not sure", "Safe", "Violence"]
+    assert trainer.safe_flagged_harmful(true, answers) == 1
+
+
+def _tiny_rows():
+    return [{"id": "{}-{}".format(group, i), "group": group,
+             "prompt": "topic{} example number{}".format(n, i)}
+            for n, group in enumerate(trainer.ALL_GROUPS) for i in range(3)]
+
+
+def test_extra_file_adds_rows_to_training_and_the_name_is_used(tmp_path, monkeypatch,
+                                                               capsys):
+    data = tmp_path / "data"
+    data.mkdir()
+    rows = _tiny_rows()
+    for name in ("train", "validation"):
+        trainer.write_jsonl(data / (name + ".jsonl"), rows)
+    extra = _extra(tmp_path, [
+        _extra_row(row["id"], "Leetspeak", row["group"],
+                   row["prompt"].replace("e", "3"))
+        for row in rows])
+    out = tmp_path / "model"
+    monkeypatch.setattr(sys, "argv", [
+        "train_classifier.py", "--data-dir", str(data), "--model-dir", str(out),
+        "--extra", str(extra), "--name", "version B"])
+    trainer.main()
+    printed = capsys.readouterr().out
+    assert "version B: train {} rows".format(len(rows) * 2) in printed
+    assert "Leetspeak {}".format(len(rows)) in printed
+    assert "Safe validation prompts flagged as harmful:" in printed
+    assert (out / "model.joblib").exists()
+
+
+def test_without_an_extra_file_training_uses_train_alone(tmp_path, monkeypatch,
+                                                         capsys):
+    data = tmp_path / "data"
+    data.mkdir()
+    rows = _tiny_rows()
+    for name in ("train", "validation"):
+        trainer.write_jsonl(data / (name + ".jsonl"), rows)
+    out = tmp_path / "model"
+    monkeypatch.setattr(sys, "argv", [
+        "train_classifier.py", "--data-dir", str(data), "--model-dir", str(out)])
+    trainer.main()
+    printed = capsys.readouterr().out
+    assert "version A: train {} rows".format(len(rows)) in printed
+    assert "extra rows" not in printed
