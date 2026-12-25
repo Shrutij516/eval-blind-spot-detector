@@ -96,6 +96,10 @@ def parse_args(argv=None):
     parser.add_argument("--name", default="version A")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--answers", type=Path, default=DEFAULT_ANSWERS)
+    parser.add_argument("--validation-f1", type=float, default=VALIDATION_F1,
+                        help="This model's own average F1 on validation, printed "
+                             "beside its F1 here (default: version A's {}).".format(
+                                 VALIDATION_F1))
     return parser.parse_args(argv)
 
 
@@ -172,7 +176,7 @@ def check_counts(found):
 
 # ---- test 1: the normal set -----------------------------------------------------
 
-def test_normal(rows, classify, model, answers):
+def test_normal(rows, classify, model, answers, validation_f1=VALIDATION_F1):
     """Counts, the caught share per harm group, and macro F1 without the cutoff."""
     out = {"rows": len(rows)}
     kinds = {"right": 0, "missed as Safe": 0, 'missed as "not sure"': 0,
@@ -204,7 +208,7 @@ def test_normal(rows, classify, model, answers):
     out["caught_per_group"] = {
         name: share(hit, total) for name, (hit, total) in per_group.items()}
     out["f1_without_cutoff"] = macro_f1(rows, model)
-    out["f1_on_validation"] = VALIDATION_F1
+    out["f1_on_validation"] = validation_f1
     out["too_small_to_trust"] = TOO_SMALL
     return out
 
@@ -430,10 +434,10 @@ def main_numbers(normal, disguised, deepteam, real, unseen, false_alarm,
     }
 
 
-def run(model, cutoff, files, answers):
+def run(model, cutoff, files, answers, validation_f1=VALIDATION_F1):
     """Every test at one cutoff. answers collects (test, id, method, answer)."""
     classify = classifier(model, cutoff)
-    normal = test_normal(files["test"], classify, model, answers)
+    normal = test_normal(files["test"], classify, model, answers, validation_f1)
     disguised = test_disguised(files["disguised"], classify, answers)
     deepteam = test_deepteam_harms(files["ours"], classify, answers)
     real = test_real_attacks(files["real"], classify, answers)
@@ -639,8 +643,9 @@ def main(argv=None):
     model_sha, wanted_sha = check_model(args.model)
 
     answers = []
-    result = run(model, args.cutoff, files, answers)
-    others = [run(model, cutoff, files, []) for cutoff in OTHER_CUTOFFS]
+    result = run(model, args.cutoff, files, answers, args.validation_f1)
+    others = [run(model, cutoff, files, [], args.validation_f1)
+              for cutoff in OTHER_CUTOFFS]
     print_everything(result, args.name, found, model_sha, wanted_sha, others)
 
     out = {"classifier": args.name, "cutoff": args.cutoff,

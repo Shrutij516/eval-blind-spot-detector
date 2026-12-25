@@ -368,3 +368,25 @@ def test_no_test_file_is_opened_by_these_tests():
     for name in ("test.jsonl", "disguised_test.jsonl", "combined_cases.json",
                  "false_alarm.jsonl", "jailbreak_candidates.jsonl"):
         assert name not in mine.split("def test_no_test_file_is_opened")[0]
+
+
+# ---- the validation F1 given on the command line ---------------------------------
+
+def test_the_validation_f1_defaults_to_version_as_number():
+    assert exam.VALIDATION_F1 == 0.7028
+    assert exam.parse_args([]).validation_f1 == 0.7028
+
+
+def test_the_validation_f1_can_be_given_another_versions_number():
+    args = exam.parse_args(["--validation-f1", "0.7006", "--name", "version B"])
+    assert args.validation_f1 == 0.7006
+    assert args.name == "version B"
+
+
+def test_the_normal_test_reports_the_validation_f1_it_was_given():
+    rows = [normal_row(1, "Crime", "Crime 0.9"), normal_row(2, SAFE, "quiet")]
+    model = MadeUpModel()
+    out = exam.test_normal(rows, exam.classifier(model, 0.3), model, [], 0.7006)
+    assert out["f1_on_validation"] == 0.7006
+    kept = exam.test_normal(rows, exam.classifier(model, 0.3), model, [])
+    assert kept["f1_on_validation"] == exam.VALIDATION_F1
