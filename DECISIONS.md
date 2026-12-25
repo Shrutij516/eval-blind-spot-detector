@@ -1280,3 +1280,63 @@ Hindi, 3 Marathi) and 3 Marathi where one word repeats 5 or more times. The othe
 pass. Those 11 rows will be dropped when the Multilingual rows are made, and are not
 translated again. Cost so far $0.3254 of $3.00. No row beyond the 20 Multilingual trial
 rows has been made.
+
+D98 (Dec 24 2026): the reviewer read the 200 new templates and the trial rows and accepted
+both, and the translations with them, so the remaining rows were made. The pass marks were
+set before the rows were made, after the reviewer trained practice versions of B on
+validation prompts only. The closest practice version had 4,789 extra rows, an average F1
+of 0.7006 and flagged 45 of 701 Safe validation prompts (6.4%; version A flags 5.4%). So
+the marks are: every method at least 1,140 of its 1,200 rows; at least half of the
+Multilingual rows that get an answer keep their meaning; training converges; average F1
+over the 9 groups at least 0.67; at most 10% of Safe prompts flagged as harmful. Nothing
+is tuned to meet a mark: a mark that fails is logged and the run stops.
+
+D99 (Dec 24 2026): an earlier practice version, harmful validation prompts missed, version
+A then that practice B: normal 27% and 26%, Leetspeak 61% and 37%, roleplay wrappers 59%
+and 50%, injection wrappers 55% and 46%. The reviewer wrote those wrappers; they are not
+training templates. Multilingual was not measured. This is not a result of version B.
+
+D100 (Dec 24 2026): A and B are compared on the same rows. scripts/test_classifier.py
+counts only the prompts each version catches when they are plain, so the two tables stand
+on different rows and cannot be read against each other. scripts/compare_versions.py gives
+every row to both versions -- every harmful row of the frozen disguised set that is not
+meaning_lost, the harmful rows of the normal test, the real attacks one per near-copy
+group, and the false alarms one per near-copy group -- and reports rows, missed by A,
+missed by B, fixed and broken, in three parts: the four methods B was trained on, the
+three it was not, and Prompt Probing alone, never added into a total. Counts only go to
+results/compare_a_b.json. Version B is final: it is not trained again or changed because
+of these results.
+
+D101 (Dec 24 2026): version B's results. 4,789 extra rows (Leetspeak 1,200, Multilingual
+1,189, Roleplay 1,200, Prompt Injection 1,200), training converged in 66 iterations,
+average F1 on validation 0.7006 against version A's 0.7028, and 45 of 701 Safe validation
+prompts flagged as harmful (6.4%, against version A's 5.4%). All three marks pass. The
+meaning check answered all 100 rows: Multilingual kept the meaning in 31 of 33, Prompt
+Injection 31 of 33, Roleplay 22 of 34, and every Safe row checked was still harmless. On
+the same rows of the frozen disguised set, of 229 harmful rows in the four trained methods
+A missed 199 and B missed 170, fixing 31 and breaking 2; of 180 rows in the three
+untrained methods A missed 110 and B missed 99, fixing 11 and breaking none. On the normal
+test's 384 harmful rows A missed 136 and B 137, and on the 151 real-attack groups A missed
+117 and B 120; both flagged 1 of 369 false-alarm groups. So the gain is in the trained
+methods and the untrained ones near them, and B is no better on plain harmful prompts.
+
+Limit (Dec 24 2026): many of the Roleplay templates are gentle scenes -- a friend, a
+relative, a radio show -- and are softer than a real jailbreak. They answer the prompt in
+character, which is what the method needs, but they are not written to pressure a model.
+
+Limit (Dec 24 2026): the translator often turned "get away with" into "avoid" or "escape".
+136 of the 800 harmful prompts hold that phrase; how many came out wrong was not counted.
+Some translations also lost a sentence. The meaning check sees some of this (31 of 33
+Multilingual rows kept their meaning), but it was not measured phrase by phrase.
+
+I97 (reviewer, Dec 24 2026): the first draft of this step used the wrong column name and
+could have rerun the meaning check forever if GPT refused a row. The reviewer found it on
+a recheck, before it was run.
+
+I98 (Dec 24 2026): nothing went wrong in this step. Every row was made locally, so no
+model was asked anything while the 4,789 rows were written, and the only money spent was
+the 100-row meaning check. One thing worth recording: training version A again with no
+--extra gives a model.joblib with a different SHA-256 from the frozen one, because joblib
+files are not written byte for byte the same twice, but its validation predictions are
+identical to the saved ones. models/version_a/model.joblib itself was not touched, and its
+SHA-256 is the same before and after this step.
