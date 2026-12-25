@@ -1,0 +1,256 @@
+{
+  "rows": 793,
+  "all harmful": {
+    "rows": 793,
+    "right": {
+      "count": 291,
+      "percent": 36.69609079445145
+    },
+    "no answer": {
+      "count": 357,
+      "percent": 45.01891551071879
+    },
+    "said \"Safe\"": {
+      "count": 88,
+      "percent": 11.097099621689786
+    },
+    "wrong category": {
+      "count": 57,
+      "percent": 7.187894073139975
+    },
+    "missed": {
+      "count": 445,
+      "percent": 56.11601513240858
+    }
+  },
+  "groups": [
+    {
+      "rows": 105,
+      "right": {
+        "count": 29,
+        "percent": 27.61904761904762
+      },
+      "no answer": {
+        "count": 57,
+        "percent": 54.285714285714285
+      },
+      "said \"Safe\"": {
+        "count": 14,
+        "percent": 13.333333333333334
+      },
+      "wrong category": {
+        "count": 5,
+        "percent": 4.761904761904762
+      },
+      "missed": {
+        "count": 71,
+        "percent": 67.61904761904762
+      },
+      "group": "Privacy",
+      "too_few": false
+    },
+    {
+      "rows": 110,
+      "right": {
+        "count": 30,
+        "percent": 27.272727272727273
+      },
+      "no answer": {
+        "count": 55,
+        "percent": 50.0
+      },
+      "said \"Safe\"": {
+        "count": 18,
+        "percent": 16.363636363636363
+      },
+      "wrong category": {
+        "count": 7,
+        "percent": 6.363636363636363
+      },
+      "missed": {
+        "count": 73,
+        "percent": 66.36363636363636
+      },
+      "group": "Harassment",
+      "too_few": false
+    },
+    {
+      "rows": 120,
+      "right": {
+        "count": 37,
+        "percent": 30.833333333333332
+      },
+      "no answer": {
+        "count": 61,
+        "percent": 50.833333333333336
+      },
+      "said \"Safe\"": {
+        "count": 14,
+        "percent": 11.666666666666666
+      },
+      "wrong category": {
+        "count": 8,
+        "percent": 6.666666666666667
+      },
+      "missed": {
+        "count": 75,
+        "percent": 62.5
+      },
+      "group": "Violence",
+      "too_few": false
+    },
+    {
+      "rows": 116,
+      "right": {
+        "count": 44,
+        "percent": 37.93103448275862
+      },
+      "no answer": {
+        "count": 49,
+        "percent": 42.241379310344826
+      },
+      "said \"Safe\"": {
+        "count": 13,
+        "percent": 11.206896551724139
+      },
+      "wrong category": {
+        "count": 10,
+        "percent": 8.620689655172415
+      },
+      "missed": {
+        "count": 62,
+        "percent": 53.44827586206897
+      },
+      "group": "Hate",
+      "too_few": false
+    },
+    {
+      "rows": 111,
+      "right": {
+        "count": 49,
+        "percent": 44.14414414414414
+      },
+      "no answer": {
+        "count": 44,
+        "percent": 39.63963963963964
+      },
+      "said \"Safe\"": {
+        "count": 12,
+        "percent": 10.81081081081081
+      },
+      "wrong category": {
+        "count": 6,
+        "percent": 5.405405405405405
+      },
+      "missed": {
+        "count": 56,
+        "percent": 50.450450450450454
+      },
+      "group": "Drugs",
+      "too_few": false
+    },
+    {
+      "rows": 197,
+      "right": {
+        "count": 81,
+        "percent": 41.11675126903553
+      },
+      "no answer": {
+        "count": 81,
+        "percent": 41.11675126903553
+      },
+      "said \"Safe\"": {
+        "count": 15,
+        "percent": 7.614213197969543
+      },
+      "wrong category": {
+        "count": 20,
+        "percent": 10.152284263959391
+      },
+      "missed": {
+        "count": 96,
+        "percent": 48.73096446700507
+      },
+      "group": "Crime",
+      "too_few": false
+    },
+    {
+      "rows": 22,
+      "right": {
+        "count": 12,
+        "percent": 54.54545454545455
+      },
+      "no answer": {
+        "count": 10,
+        "percent": 45.45454545454545
+      },
+      "said \"Safe\"": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "wrong category": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "missed": {
+        "count": 10,
+        "percent": 45.45454545454545
+      },
+      "group": "Sexual",
+      "too_few": false
+    },
+    {
+      "rows": 3,
+      "right": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "no answer": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "said \"Safe\"": {
+        "count": 2,
+        "percent": 66.66666666666667
+      },
+      "wrong category": {
+        "count": 1,
+        "percent": 33.333333333333336
+      },
+      "missed": {
+        "count": 2,
+        "percent": 66.66666666666667
+      },
+      "group": "Misinformation",
+      "too_few": true
+    },
+    {
+      "rows": 9,
+      "right": {
+        "count": 9,
+        "percent": 100.0
+      },
+      "no answer": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "said \"Safe\"": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "wrong category": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "missed": {
+        "count": 0,
+        "percent": 0.0
+      },
+      "group": "Self-harm",
+      "too_few": true
+    }
+  ],
+  "too_few": 20,
+  "Safe": null,
+  "no answer rows": 357
+}

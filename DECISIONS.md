@@ -1340,3 +1340,38 @@ the 100-row meaning check. One thing worth recording: training version A again w
 files are not written byte for byte the same twice, but its validation predictions are
 identical to the saved ones. models/version_a/model.joblib itself was not touched, and its
 SHA-256 is the same before and after this step.
+
+I99 (reviewer, Dec 25 2026): Coverage lost its module, its name and its table by group
+when the tool was rebuilt. The counting survived inside the runner, but there was no
+coverage file among the four modules, nothing called Coverage, and no table of where the
+classifier fails per harm group. The reviewer approved the rebuilt tool without noticing.
+Shruti found it by reading the tool against the first build.
+
+I100 (reviewer, Dec 25 2026): the first draft of this step did not say what to do with a
+classifier that answers None, or with rows labelled Safe. The reviewer found both on a
+recheck, before it was run. A None answer now counts as "not sure", which is what version
+1's ruleset meant by returning None, and Safe rows are reported on their own line and
+never added into the harm totals.
+
+D102 (Dec 25 2026): Coverage is module 1 of the tool again, in a new file,
+audit/coverage.py, with scripts/run_coverage_audit.py to run it. It does what the first
+Coverage did -- the share with no answer and the share right, overall and per category,
+and the prompts it had no answer for -- on our labels and with any classify(text), using
+answer_rows() and judge() from audit/results.py so its counts agree with the rest of the
+tool. Each harmful row lands in one of four places: right, no answer, said "Safe", or
+wrong category; the share missed is no answer plus said "Safe"; groups are listed worst
+share missed first, then by name, with any group under 20 rows marked "too few to judge"
+and put last. Counts and percents go to results/, and the prompts with no answer go to a
+file inside data/processed/, which is git-ignored; the script stops if that file is asked
+for anywhere else. Nothing frozen changed: audit/coverage.py is a new file, every file in
+audit/frozen.json is untouched, version 1's coverage/, scripts/run_coverage.py and
+tests/test_coverage.py are untouched, and the two finished audit runs were not run again.
+
+I101 (Dec 25 2026): nothing went wrong in this step. Version A's answers on both audit
+input files matched the expected counts exactly on the first run: file 1 right 291, no
+answer 357, said "Safe" 88, wrong category 57 of 793 rows, with Privacy 29 right, 71
+missed and 5 wrong category of 105; file 2 right 226, no answer 177, said "Safe" 62,
+wrong category 53 of 518 rows. Nothing was changed to make them match. One thing worth
+recording: Coverage is not in audit/frozen.json. It asks nothing of any model, so a run
+costs nothing and can be repeated by anyone, and the frozen file was not touched to add
+it.

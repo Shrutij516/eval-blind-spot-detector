@@ -15,6 +15,43 @@ against Distyl's actual systems or data (we have no access to those) — it solv
 version of the problem they named. See [docs/project-spec.md](docs/project-spec.md) for the
 full spec.
 
+## The tool now
+
+Four modules, in the order a run uses them:
+
+| # | Module | File | What it does |
+|---|---|---|---|
+| 1 | Coverage | [`audit/coverage.py`](audit/coverage.py) | Shows where the classifier fails, by harm group |
+| 2 | Ambiguity | [`audit/ambiguity.py`](audit/ambiguity.py) | Checks the "Safe" answers, to see whether the classifier or the label was wrong |
+| 3 | Density | [`audit/density.py`](audit/density.py) | Finds what the missed prompts have in common |
+| 4 | Confidence | [`audit/proof.py`](audit/proof.py) | Proves or rejects each pattern on prompts Density did not see |
+
+Coverage runs on its own and costs nothing:
+
+```bash
+python3 scripts/run_coverage_audit.py \
+  --rows data/processed/audit_input_1.jsonl \
+  --out results/coverage_1.json \
+  --no-answer-out data/processed/coverage_1_no_answer.jsonl
+```
+
+The other three run together, because each one needs the one before it:
+
+```bash
+python3 scripts/run_audit.py --rows data/processed/audit_input_1.jsonl
+```
+
+`run_audit.py` calls the Claude API for Ambiguity and Density, so it costs money and
+stops at its `--max-cost` limit. It also checks every file listed in
+[`audit/frozen.json`](audit/frozen.json) before it starts, and stops if one has changed.
+The classifier is not part of that check, so another version can be audited with the
+same frozen tool. Neither script ever prints prompt text.
+
+## Version 1
+
+The first build of the tool, kept as it was. Its scripts and `evidence/` still run
+unchanged.
+
 ## The four modules
 
 Each module is independent and independently testable.
